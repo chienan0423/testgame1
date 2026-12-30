@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>森之冒險者：手繪捲軸 Demo</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -18,12 +18,18 @@
     .wood-btn:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
     .wood-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #3f2d1e; }
     .wood-btn:disabled { background: linear-gradient(180deg, #b8b09c 0%, #948b78 100%); border-color: #6b6353; box-shadow: 0 4px 0 #595244; color: #f0ebe0; cursor: not-allowed; filter: grayscale(0.2); }
-    .touch-btn { background: rgba(250,243,224,0.65); border: 2.5px solid rgba(107,76,53,0.75); color: #4a3525; backdrop-filter: blur(4px); }
+    .touch-btn { background: rgba(250,243,224,0.65); border: 2.5px solid rgba(107,76,53,0.75); color: #4a3525; }
     .touch-btn:active, .touch-btn.active { background: rgba(255,223,130,0.88); transform: scale(0.92); }
     @keyframes floatSlow { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
     .float-slow { animation: floatSlow 2.6s ease-in-out infinite; }
     @keyframes pulseGo { 0%,100%{transform:translateX(0) scale(1);opacity:0.92} 50%{transform:translateX(10px) scale(1.08);opacity:1} }
     .go-arrow { animation: pulseGo 0.9s ease-in-out infinite; }
+    #game-wrapper { height: 100dvh; }
+    #start-screen, #end-screen { overflow-y: auto; }
+    #start-screen > div, #end-screen > div { margin: auto; }
+    #touch-controls { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+    .rotate-hint { display: none; }
+    @media (orientation: portrait) and (pointer: coarse) { .rotate-hint { display: block; } }
   </style>
 </head>
 <body>
@@ -137,6 +143,8 @@
           與肩上的小萌寵一同踏上森林冒險！跨過森林道路、擊破木桶與寶箱收集藥水，在古老石拱門前擊敗「哥布林首領」吧！
         </p>
 
+        <p class="rotate-hint text-xs font-bold text-[#c95e2c] mb-3">手機轉成橫向，畫面會更大</p>
+
         <!-- 載入進度條（全部載入完成後自動隱藏） -->
         <div id="loading-wrap" class="w-full mb-4">
           <div class="flex items-center justify-between text-[11px] font-bold text-[#6b4c35] mb-1">
@@ -192,7 +200,11 @@
 
     const SoundFX = {
       ctx: null,
-      init() { if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+      init() {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!this.ctx && AC) this.ctx = new AC();
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      },
       tone(freq, dur, type = 'sine', vol = 0.08) {
         if (!this.ctx) return;
         const o = this.ctx.createOscillator(), g = this.ctx.createGain();
@@ -275,6 +287,23 @@
       return off;
     }
 
+    // 受擊閃白用的亮色版圖檔（每張只產生一次）
+    const flashCache = new Map();
+    function getFlashSheet(sheet) {
+      let c = flashCache.get(sheet);
+      if (!c) {
+        c = document.createElement('canvas');
+        c.width = sheet.width; c.height = sheet.height;
+        const g = c.getContext('2d');
+        g.drawImage(sheet, 0, 0);
+        g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = 'rgba(255,255,255,0.6)';
+        g.fillRect(0, 0, c.width, c.height);
+        flashCache.set(sheet, c);
+      }
+      return c;
+    }
+
     // 圖檔預載管理器（共 6 張：背景、主角、哥布林、山賊、Boss、道具寶箱）
     const ASSETS = {
       bg_stage1: null,
@@ -322,7 +351,6 @@
             return;
           }
           const img = new Image();
-          img.crossOrigin = 'anonymous';
           img.onload = () => {
             const isPng = candidates[idx].toLowerCase().endsWith('.png');
             ASSETS[slot] = (slot === 'bg_stage1' || isPng) ? img : removeOffWhiteBg(img);
@@ -367,6 +395,14 @@
     });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; });
 
+    function releaseAllKeys() {
+      for (const k in keys) keys[k] = false;
+      for (const k in justPressed) justPressed[k] = false;
+      document.querySelectorAll('.touch-btn.active').forEach(b => b.classList.remove('active'));
+    }
+    window.addEventListener('blur', releaseAllKeys);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAllKeys(); });
+
     document.querySelectorAll('.touch-btn').forEach(btn => {
       const code = btn.getAttribute('data-key');
       const down = (e) => { e.preventDefault(); SoundFX.init(); if (!keys[code]) justPressed[code] = true; keys[code] = true; btn.classList.add('active'); };
@@ -375,12 +411,15 @@
       btn.addEventListener('touchend', up, { passive: false });
       btn.addEventListener('mousedown', down);
       btn.addEventListener('mouseup', up);
+      btn.addEventListener('mouseleave', up);
+      btn.addEventListener('touchcancel', up, { passive: false });
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
     });
 
     // 遊戲狀態
     let gameState = 'title', time = 0, hitstopTimer = 0, shakeTimer = 0, shakePower = 0;
     let cameraX = 0, score = 0, kills = 0, currentZoneIndex = 0, zoneCleared = [false,false,false], zoneLocked = false, lastTargetEnemy = null, showGo = false;
-    let player, enemies = [], props = [], pickups = [], particles = [], floaters = [], nextEnemyId = 1;
+    let player, enemies = [], props = [], pickups = [], particles = [], nextEnemyId = 1, atkBuffer = 0;
 
     const ZONES = [
       { name: '區 1/3：林間道路', lockX: 0, triggerX: 60, spawned: false, spawn: () => [createEnemy('goblin', 760, 495), createEnemy('goblin', 920, 555)] },
@@ -397,6 +436,7 @@
 
     function resetGame() {
       cameraX = 0; score = 0; kills = 0; currentZoneIndex = 0; zoneCleared = [false,false,false]; zoneLocked = false; showGo = false; lastTargetEnemy = null;
+      shakeTimer = 0; hitstopTimer = 0; atkBuffer = 0; releaseAllKeys();
       ZONES.forEach(z => z.spawned = false);
       player = { x:190, z:525, y:0, vy:0, facing:1, hp:100, maxHp:100, sp:100, maxSp:100, state:'idle', stateTimer:0, comboStep:0, comboWindow:0, attackHitIds:new Set(), invulnTimer:0, walkPhase:0 };
       enemies = []; pickups = []; particles = [];
@@ -406,7 +446,6 @@
         { id:3, type:'barrel', x:1810, z:465, hp:20, hitFlash:0, drop:'potion' },
         { id:4, type:'chest', x:2480, z:575, hp:20, hitFlash:0, drop:'potion' }
       ];
-      floaters = Array.from({ length: 36 }, () => ({ x: Math.random()*WORLD_W, y: 60+Math.random()*520, r: 2+Math.random()*3.5, speed: 0.25+Math.random()*0.4, phase: Math.random()*6.28 }));
       updateHUD();
     }
 
@@ -449,7 +488,7 @@
           spawnSpark(e.x, e.z + e.y - 50, isHeavy ? '#ffd54f' : '#fff', 9, 6);
           spawnText(e.x, e.z + e.y - 90, `${dmg}`, isHeavy ? '#ffe066' : '#fff');
           isHeavy ? SoundFX.heavyHit() : SoundFX.hit();
-          if (e.hp <= 0) { kills++; score += e.scoreVal; spawnText(e.x, e.z - 110, `+${e.scoreVal}`, '#a8f08c'); }
+          if (e.hp <= 0) { kills++; e.stateTimer = 0; score += e.scoreVal; spawnText(e.x, e.z - 110, `+${e.scoreVal}`, '#a8f08c'); }
         }
       });
       props.forEach(p => {
@@ -467,12 +506,11 @@
       player.hp = Math.max(0, player.hp - dmg); player.invulnTimer = 0.75; player.state = 'hurt'; player.stateTimer = 0.2;
       player.x += dir * 24; shakePower = 6; shakeTimer = 0.14; SoundFX.playerHurt();
       spawnText(player.x, player.z - 95, `-${dmg}`, '#ff9482');
-      if (player.hp <= 0) setTimeout(() => endGame(false), 450);
+      if (player.hp <= 0) { gameState = 'dying'; shakeTimer = 0; updateHUD(); setTimeout(() => endGame(false), 450); }
     }
 
     function update(dt) {
       time += dt;
-      floaters.forEach(f => { f.y -= f.speed * 18 * dt; if (f.y < 30) f.y = 580; });
       if (gameState !== 'playing') return;
       if (shakeTimer > 0) shakeTimer -= dt;
       if (hitstopTimer > 0) { hitstopTimer -= dt; return; }
@@ -482,7 +520,10 @@
       if (keys['ArrowRight'] || keys['KeyD']) mx += 1;
       if (keys['ArrowUp'] || keys['KeyW']) mz -= 1;
       if (keys['ArrowDown'] || keys['KeyS']) mz += 1;
-      const pAtk = justPressed['KeyJ'] || justPressed['KeyZ'];
+      // 攻擊輸入緩衝：出招中提早按下也算數
+      if (justPressed['KeyJ'] || justPressed['KeyZ']) atkBuffer = 0.15;
+      else if (atkBuffer > 0) atkBuffer -= dt;
+      const pAtk = atkBuffer > 0;
       const pJump = justPressed['KeyK'] || justPressed['KeyX'];
       const pMag = justPressed['KeyL'] || justPressed['KeyC'];
 
@@ -507,7 +548,8 @@
         } else if (player.y === 0) player.state = 'idle';
 
         if (pMag && player.sp >= 35 && player.y === 0) { player.sp -= 35; player.state = 'magic'; player.stateTimer = 0.45; player.attackHitIds.clear(); SoundFX.magic(); }
-        else if (pAtk) {
+        else if (pAtk && player.state !== 'jumpkick') {
+          atkBuffer = 0;
           if (player.y < -12) { player.state = 'jumpkick'; player.attackHitIds.clear(); SoundFX.swing(); }
           else { player.state = 'attack'; player.attackHitIds.clear(); player.comboStep = player.comboWindow > 0 ? (player.comboStep % 3) + 1 : 1; player.stateTimer = player.comboStep === 3 ? 0.32 : 0.24; player.comboWindow = 0.52; SoundFX.swing(); }
         } else if (pJump && player.y === 0) { player.vy = -510; player.state = 'jump'; SoundFX.jump(); }
@@ -535,8 +577,8 @@
 
       enemies.forEach(e => {
         if (e.hitFlash > 0) e.hitFlash -= dt;
-        if (e.hp <= 0) { e.stateTimer += dt; return; }
         if (e.y < 0 || e.vy < 0) { e.y += e.vy * dt; e.vy += 1250 * dt; if (e.y >= 0) { e.y = 0; e.vy = 0; } }
+        if (e.hp <= 0) { e.stateTimer += dt; return; }
         if (e.state === 'hurt' || e.state === 'knockdown') { e.x += e.vx * dt; e.vx *= Math.pow(0.06, dt); e.stateTimer -= dt; if (e.stateTimer <= 0 && e.y === 0) e.state = 'idle'; }
         else if (e.state === 'attack') {
           e.stateTimer -= dt;
@@ -572,14 +614,18 @@
       updateHUD();
     }
 
+    let hudCache = '';
     function updateHUD() {
+      const t = enemies.find(e => e.type === 'boss' && e.hp > 0) || (lastTargetEnemy && lastTargetEnemy.hp > 0 ? lastTargetEnemy : null);
+      const key = [Math.ceil(player.hp), Math.round(player.sp), currentZoneIndex, kills, score, showGo, t && t.id, t && t.hp].join('|');
+      if (key === hudCache) return;
+      hudCache = key;
       playerHpBar.style.width = `${Math.max(0, (player.hp/player.maxHp)*100)}%`;
       playerHpText.textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
       playerSpBar.style.width = `${Math.max(0, (player.sp/player.maxSp)*100)}%`;
       stageZoneText.textContent = ZONES[currentZoneIndex].name;
       killCountEl.textContent = kills; scoreTextEl.textContent = score;
       goPrompt.classList.toggle('hidden', !showGo);
-      const t = enemies.find(e => e.type === 'boss' && e.hp > 0) || (lastTargetEnemy && lastTargetEnemy.hp > 0 ? lastTargetEnemy : null);
       if (t) {
         enemyHud.classList.remove('hidden'); enemyHud.classList.add('flex');
         enemyNameEl.textContent = t.name; enemyHpText.textContent = `${Math.ceil(t.hp)}/${t.maxHp}`;
@@ -654,10 +700,8 @@
         else if (e.state === 'attack') { frame = 2; bob = 0; }
         else if (e.state === 'walk') { frame = 1; bob = -Math.abs(Math.sin(e.walkPhase)) * 6; }
         ctx.translate(0, bob);
-        if (e.hitFlash > 0) ctx.filter = 'brightness(1.75)';
         const h = e.type === 'boss' ? 210 : (e.type === 'bandit' ? 162 : 140);
-        drawSheetFrame(sheet, frame, h, 18);
-        ctx.filter = 'none';
+        drawSheetFrame(e.hitFlash > 0 ? getFlashSheet(sheet) : sheet, frame, h, 18);
         ctx.restore();
         return;
       }
@@ -675,10 +719,8 @@
       ctx.beginPath(); ctx.ellipse(p.x, p.z, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
       ctx.translate(p.x, p.z);
       if (ASSETS.items_sheet) {
-        if (p.hitFlash > 0) ctx.filter = 'brightness(1.75)';
         const frame = p.type === 'chest' ? 1 : 0;
-        drawSheetFrame(ASSETS.items_sheet, frame, 76, 12);
-        ctx.filter = 'none';
+        drawSheetFrame(p.hitFlash > 0 ? getFlashSheet(ASSETS.items_sheet) : ASSETS.items_sheet, frame, 76, 12);
       } else {
         ctx.fillStyle = p.hitFlash > 0 ? '#fff' : (p.type === 'chest' ? '#c89b54' : '#b27f4e');
         ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
