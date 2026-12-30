@@ -67,15 +67,11 @@
           </div>
         </div>
 
-        <!-- 右上角：狀態與敵人 -->
+        <!-- 右上角：狀態與敵人（已移除圖檔載入數量徽章） -->
         <div class="flex flex-col items-end gap-2">
           <div class="flex items-center gap-2 pointer-events-auto">
-            <div class="parchment-panel px-2.5 py-1 text-[11px] sm:text-xs font-bold text-[#4a3525] flex items-center gap-1.5">
-              <span id="asset-badge-dot" class="w-2 h-2 rounded-full bg-amber-500"></span>
-              <span id="asset-badge-text">圖檔載入: 0/5</span>
-            </div>
             <div class="parchment-panel px-3 py-1.5 flex items-center gap-3 text-xs sm:text-sm font-bold text-[#4a3525]">
-              <span id="stage-zone-text" class="text-[#567d46]">區 1/3：林間木橋</span>
+              <span id="stage-zone-text" class="text-[#567d46]">區 1/3：林間道路</span>
               <span>|</span>
               <span>擊倒：<strong id="kill-count">0</strong></span>
               <span>分數：<strong id="score-text">0</strong></span>
@@ -138,10 +134,10 @@
         <h1 class="text-3xl sm:text-4xl font-black text-[#4a3525] mb-2 float-slow">森之冒險者</h1>
         <p class="text-sm sm:text-base font-bold text-[#75543a] mb-4">手繪捲軸 Demo・第一關</p>
         <p class="text-xs sm:text-sm text-[#5c422e] leading-relaxed mb-5">
-          與肩上的小萌寵一同踏上森林冒險！跨過森林道路、擊破木桶收集藥水，在古老石拱門前擊敗「哥布林首領」吧！
+          與肩上的小萌寵一同踏上森林冒險！跨過森林道路、擊破木桶與寶箱收集藥水，在古老石拱門前擊敗「哥布林首領」吧！
         </p>
 
-        <!-- 載入進度條 -->
+        <!-- 載入進度條（全部載入完成後自動隱藏） -->
         <div id="loading-wrap" class="w-full mb-4">
           <div class="flex items-center justify-between text-[11px] font-bold text-[#6b4c35] mb-1">
             <span id="loading-status-text">正在準備手繪圖檔...</span>
@@ -153,7 +149,7 @@
         </div>
 
         <button id="btn-start" disabled class="wood-btn rounded-full px-10 py-3.5 text-lg font-black mb-4">
-          圖檔載入中... (0/5)
+          圖檔載入中...
         </button>
 
         <div class="text-[11px] text-[#6e5038] bg-[#efe5cb] rounded-xl px-3 py-2 w-full">
@@ -239,6 +235,7 @@
     const hudLayer = document.getElementById('hud-layer');
     const touchControls = document.getElementById('touch-controls');
     const btnStart = document.getElementById('btn-start');
+    const loadingWrap = document.getElementById('loading-wrap');
     const loadingBar = document.getElementById('loading-progress-bar');
     const loadingStatusText = document.getElementById('loading-status-text');
     const loadingPctText = document.getElementById('loading-pct-text');
@@ -278,13 +275,14 @@
       return off;
     }
 
-    // 圖檔預載管理器（所有圖檔載入完成才解鎖開始按鈕）
+    // 圖檔預載管理器（共 6 張：背景、主角、哥布林、山賊、Boss、道具寶箱）
     const ASSETS = {
       bg_stage1: null,
       hero_actions: null,
       goblin_actions: null,
       bandit_actions: null,
-      boss_actions: null
+      boss_actions: null,
+      items_sheet: null
     };
 
     const ASSET_CANDIDATES = {
@@ -292,36 +290,27 @@
       hero_actions: ['./images/hero_actions.png', './images/hero_actions.jpg', './hero_actions.png', './hero_actions.jpg'],
       goblin_actions: ['./images/goblin_actions.png', './images/goblin_actions.jpg', './goblin_actions.png', './goblin_actions.jpg'],
       bandit_actions: ['./images/bandit_actions.png', './images/bandit_actions.jpg', './bandit_actions.png', './bandit_actions.jpg'],
-      boss_actions: ['./images/boss_actions.png', './images/boss_actions.jpg', './boss_actions.png', './boss_actions.jpg']
+      boss_actions: ['./images/boss_actions.png', './images/boss_actions.jpg', './boss_actions.png', './boss_actions.jpg'],
+      items_sheet: ['./images/items_sheet.png', './images/items_sheet.jpg', './items_sheet.png', './items_sheet.jpg']
     };
 
     let assetsReady = false;
 
-    function updateAssetBadge(doneCount, totalCount) {
-      const loaded = Object.values(ASSETS).filter(Boolean).length;
+    function updateLoadingUI(doneCount, totalCount) {
       const pct = Math.round((doneCount / totalCount) * 100);
-      const dot = document.getElementById('asset-badge-dot');
-      const text = document.getElementById('asset-badge-text');
-      if (text) text.textContent = `圖檔載入: ${loaded}/${totalCount}`;
-      if (dot) dot.className = loaded === totalCount ? 'w-2 h-2 rounded-full bg-emerald-500' : (loaded > 0 ? 'w-2 h-2 rounded-full bg-lime-500' : 'w-2 h-2 rounded-full bg-amber-500');
-
       if (loadingBar) loadingBar.style.width = `${pct}%`;
       if (loadingPctText) loadingPctText.textContent = `${pct}%`;
 
       if (doneCount < totalCount) {
         btnStart.disabled = true;
-        btnStart.textContent = `圖檔載入中... (${doneCount}/${totalCount})`;
-        if (loadingStatusText) loadingStatusText.textContent = `正在載入手繪圖檔 (${loaded}/${totalCount})...`;
+        btnStart.textContent = '圖檔載入中...';
+        if (loadingStatusText) loadingStatusText.textContent = '正在載入手繪圖檔...';
       } else {
         assetsReady = true;
         btnStart.disabled = false;
         btnStart.textContent = '開始冒險';
         btnStart.classList.add('cursor-pointer');
-        if (loadingStatusText) {
-          loadingStatusText.textContent = loaded === totalCount
-            ? '所有手繪圖檔載入完成！'
-            : `載入完成（成功 ${loaded}/${totalCount}，其餘使用備援畫面）`;
-        }
+        if (loadingWrap) loadingWrap.classList.add('hidden');
       }
     }
 
@@ -357,13 +346,13 @@
       const entries = Object.entries(ASSET_CANDIDATES);
       const total = entries.length;
       let done = 0;
-      updateAssetBadge(done, total);
+      updateLoadingUI(done, total);
 
       await Promise.all(
         entries.map(([slot, list]) =>
           loadAssetPromise(slot, list).then(() => {
             done++;
-            updateAssetBadge(done, total);
+            updateLoadingUI(done, total);
           })
         )
       );
@@ -413,9 +402,9 @@
       enemies = []; pickups = []; particles = [];
       props = [
         { id:1, type:'barrel', x:1360, z:470, hp:20, hitFlash:0, drop:'potion' },
-        { id:2, type:'crate', x:1580, z:575, hp:20, hitFlash:0, drop:'coin' },
+        { id:2, type:'chest', x:1580, z:575, hp:20, hitFlash:0, drop:'coin' },
         { id:3, type:'barrel', x:1810, z:465, hp:20, hitFlash:0, drop:'potion' },
-        { id:4, type:'crate', x:2480, z:575, hp:20, hitFlash:0, drop:'potion' }
+        { id:4, type:'chest', x:2480, z:575, hp:20, hitFlash:0, drop:'potion' }
       ];
       floaters = Array.from({ length: 36 }, () => ({ x: Math.random()*WORLD_W, y: 60+Math.random()*520, r: 2+Math.random()*3.5, speed: 0.25+Math.random()*0.4, phase: Math.random()*6.28 }));
       updateHUD();
@@ -612,13 +601,12 @@
       ctx.fillStyle = '#ead8b0'; ctx.fillRect(0, GROUND_TOP, VIEW_W, GROUND_BOTTOM - GROUND_TOP + 10);
     }
 
-    // 繪製 4 格橫向動作圖（第 0 格：待機、第 1 格：行走、第 2 格：攻擊、第 3 格：飛踢/受擊）
-    function drawSheetFrame(sheet, frameIndex, drawHeight) {
+    function drawSheetFrame(sheet, frameIndex, drawHeight, yOffset = 18) {
       const fw = sheet.width / 4;
       const fh = sheet.height;
       const sx = frameIndex * fw;
       const dw = (fw / fh) * drawHeight;
-      ctx.drawImage(sheet, sx, 0, fw, fh, -dw * 0.5, -drawHeight + 18, dw, drawHeight);
+      ctx.drawImage(sheet, sx, 0, fw, fh, -dw * 0.5, -drawHeight + yOffset, dw, drawHeight);
     }
 
     function drawPlayer() {
@@ -636,7 +624,7 @@
         else if (player.state === 'attack' || player.state === 'magic') { frame = 2; bob = 0; }
         else if (player.state === 'walk') { frame = 1; bob = -Math.abs(Math.sin(player.walkPhase)) * 7; }
         ctx.translate(0, bob);
-        drawSheetFrame(ASSETS.hero_actions, frame, 168);
+        drawSheetFrame(ASSETS.hero_actions, frame, 168, 18);
         ctx.restore();
         return;
       }
@@ -668,7 +656,7 @@
         ctx.translate(0, bob);
         if (e.hitFlash > 0) ctx.filter = 'brightness(1.75)';
         const h = e.type === 'boss' ? 210 : (e.type === 'bandit' ? 162 : 140);
-        drawSheetFrame(sheet, frame, h);
+        drawSheetFrame(sheet, frame, h, 18);
         ctx.filter = 'none';
         ctx.restore();
         return;
@@ -680,16 +668,39 @@
       ctx.restore();
     }
 
+    // 道具與寶箱繪製（優先使用 items_sheet.png：0=木桶, 1=寶箱, 2=補血藥水, 3=金幣）
     function drawProp(p) {
-      ctx.save(); ctx.translate(p.x, p.z);
-      ctx.fillStyle = p.hitFlash > 0 ? '#fff' : '#b27f4e'; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
-      drawRoundRect(-22, -44, 44, 44, 10); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.save();
+      ctx.fillStyle = 'rgba(58,42,26,0.24)';
+      ctx.beginPath(); ctx.ellipse(p.x, p.z, 26, 9, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(p.x, p.z);
+      if (ASSETS.items_sheet) {
+        if (p.hitFlash > 0) ctx.filter = 'brightness(1.75)';
+        const frame = p.type === 'chest' ? 1 : 0;
+        drawSheetFrame(ASSETS.items_sheet, frame, 76, 12);
+        ctx.filter = 'none';
+      } else {
+        ctx.fillStyle = p.hitFlash > 0 ? '#fff' : (p.type === 'chest' ? '#c89b54' : '#b27f4e');
+        ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
+        drawRoundRect(-22, -44, 44, 44, 10); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     function drawPickup(pk) {
-      ctx.save(); ctx.translate(pk.x, pk.z + pk.y + Math.sin(time * 5) * 4);
-      ctx.fillStyle = pk.type === 'potion' ? '#6fe085' : '#ffda61'; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(0, -14, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+      ctx.save();
+      ctx.fillStyle = 'rgba(58,42,26,0.2)';
+      ctx.beginPath(); ctx.ellipse(pk.x, pk.z, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.translate(pk.x, pk.z + pk.y + Math.sin(time * 5) * 4);
+      if (ASSETS.items_sheet) {
+        const frame = pk.type === 'potion' ? 2 : 3;
+        drawSheetFrame(ASSETS.items_sheet, frame, 48, 8);
+      } else {
+        ctx.fillStyle = pk.type === 'potion' ? '#6fe085' : '#ffda61';
+        ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(0, -14, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
     }
 
     function render() {
