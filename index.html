@@ -14,9 +14,10 @@
     #game-wrapper { position: relative; width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at center, #f4eedc 0%, #d8ccb0 100%); overflow: hidden; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     .parchment-panel { background: linear-gradient(135deg, rgba(252,246,229,0.94), rgba(235,221,189,0.94)); border: 3px solid #6b4c35; box-shadow: 0 4px 12px rgba(72,48,28,0.28), inset 0 1px 4px rgba(255,255,255,0.7); border-radius: 18px; }
-    .wood-btn { background: linear-gradient(180deg, #88c070 0%, #56934c 100%); border: 3px solid #4a3525; color: #fffdf5; text-shadow: 0 2px 3px rgba(40,26,14,0.55); box-shadow: 0 5px 0 #3f2d1e, 0 8px 18px rgba(45,30,15,0.35); transition: transform 0.1s ease, box-shadow 0.1s ease; }
-    .wood-btn:hover { filter: brightness(1.06); transform: translateY(-1px); }
-    .wood-btn:active { transform: translateY(4px); box-shadow: 0 1px 0 #3f2d1e; }
+    .wood-btn { background: linear-gradient(180deg, #88c070 0%, #56934c 100%); border: 3px solid #4a3525; color: #fffdf5; text-shadow: 0 2px 3px rgba(40,26,14,0.55); box-shadow: 0 5px 0 #3f2d1e, 0 8px 18px rgba(45,30,15,0.35); transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.2s ease; }
+    .wood-btn:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
+    .wood-btn:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 1px 0 #3f2d1e; }
+    .wood-btn:disabled { background: linear-gradient(180deg, #b8b09c 0%, #948b78 100%); border-color: #6b6353; box-shadow: 0 4px 0 #595244; color: #f0ebe0; cursor: not-allowed; filter: grayscale(0.2); }
     .touch-btn { background: rgba(250,243,224,0.65); border: 2.5px solid rgba(107,76,53,0.75); color: #4a3525; backdrop-filter: blur(4px); }
     .touch-btn:active, .touch-btn.active { background: rgba(255,223,130,0.88); transform: scale(0.92); }
     @keyframes floatSlow { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-7px)} }
@@ -136,10 +137,25 @@
         </div>
         <h1 class="text-3xl sm:text-4xl font-black text-[#4a3525] mb-2 float-slow">森之冒險者</h1>
         <p class="text-sm sm:text-base font-bold text-[#75543a] mb-4">手繪捲軸 Demo・第一關</p>
-        <p class="text-xs sm:text-sm text-[#5c422e] leading-relaxed mb-6">
-          與肩上的小萌寵一同踏上森林冒險！跨過木橋、擊破木桶收集藥水，在古老石拱門前擊敗「哥布林首領」吧！
+        <p class="text-xs sm:text-sm text-[#5c422e] leading-relaxed mb-5">
+          與肩上的小萌寵一同踏上森林冒險！跨過森林道路、擊破木桶收集藥水，在古老石拱門前擊敗「哥布林首領」吧！
         </p>
-        <button id="btn-start" class="wood-btn rounded-full px-10 py-3.5 text-lg font-black cursor-pointer mb-4">開始冒險</button>
+
+        <!-- 載入進度條 -->
+        <div id="loading-wrap" class="w-full mb-4">
+          <div class="flex items-center justify-between text-[11px] font-bold text-[#6b4c35] mb-1">
+            <span id="loading-status-text">正在準備手繪圖檔...</span>
+            <span id="loading-pct-text">0%</span>
+          </div>
+          <div class="w-full h-3 bg-[#4a3525]/20 rounded-full overflow-hidden border border-[#6b4c35]/70">
+            <div id="loading-progress-bar" class="h-full rounded-full transition-all duration-200" style="width:0%;background:linear-gradient(90deg,#88c070,#f5b041);"></div>
+          </div>
+        </div>
+
+        <button id="btn-start" disabled class="wood-btn rounded-full px-10 py-3.5 text-lg font-black mb-4">
+          圖檔載入中... (0/5)
+        </button>
+
         <div class="text-[11px] text-[#6e5038] bg-[#efe5cb] rounded-xl px-3 py-2 w-full">
           <strong>鍵盤：</strong>WASD/方向鍵移動・J/Z攻擊・K/X跳踢・L/C旋風
         </div>
@@ -202,7 +218,7 @@
     };
 
     const VIEW_W = 1200, VIEW_H = 675, WORLD_W = 3400;
-    const GROUND_TOP = 395, GROUND_BOTTOM = 605;
+    const GROUND_TOP = 430, GROUND_BOTTOM = 605;
     let scaleFactor = 1, offsetX = 0, offsetY = 0;
 
     function resizeCanvas() {
@@ -222,6 +238,10 @@
     const endScreen = document.getElementById('end-screen');
     const hudLayer = document.getElementById('hud-layer');
     const touchControls = document.getElementById('touch-controls');
+    const btnStart = document.getElementById('btn-start');
+    const loadingBar = document.getElementById('loading-progress-bar');
+    const loadingStatusText = document.getElementById('loading-status-text');
+    const loadingPctText = document.getElementById('loading-pct-text');
     const playerHpBar = document.getElementById('player-hp-bar');
     const playerHpText = document.getElementById('player-hp-text');
     const playerSpBar = document.getElementById('player-sp-bar');
@@ -251,18 +271,14 @@
           const dr = Math.abs(d[i] - bgR);
           const dg = Math.abs(d[i + 1] - bgG);
           const db = Math.abs(d[i + 2] - bgB);
-          if (dr < 24 && dg < 24 && db < 24) {
-            d[i + 3] = 0;
-          }
+          if (dr < 24 && dg < 24 && db < 24) d[i + 3] = 0;
         }
         octx.putImageData(imgData, 0, 0);
-      } catch (e) {
-        // 跨域保護時原樣回傳
-      }
+      } catch (e) {}
       return off;
     }
 
-    // 圖檔載入管理器（優先讀取透明背景 .png，同時支援 ./images/ 與根目錄）
+    // 圖檔預載管理器（所有圖檔載入完成才解鎖開始按鈕）
     const ASSETS = {
       bg_stage1: null,
       hero_actions: null,
@@ -279,41 +295,78 @@
       boss_actions: ['./images/boss_actions.png', './images/boss_actions.jpg', './boss_actions.png', './boss_actions.jpg']
     };
 
-    function updateAssetBadge() {
-      const total = Object.keys(ASSETS).length;
+    let assetsReady = false;
+
+    function updateAssetBadge(doneCount, totalCount) {
       const loaded = Object.values(ASSETS).filter(Boolean).length;
+      const pct = Math.round((doneCount / totalCount) * 100);
       const dot = document.getElementById('asset-badge-dot');
       const text = document.getElementById('asset-badge-text');
-      if (text) text.textContent = `圖檔載入: ${loaded}/${total}`;
-      if (dot) dot.className = loaded === total ? 'w-2 h-2 rounded-full bg-emerald-500' : (loaded > 0 ? 'w-2 h-2 rounded-full bg-lime-500' : 'w-2 h-2 rounded-full bg-amber-500');
-    }
+      if (text) text.textContent = `圖檔載入: ${loaded}/${totalCount}`;
+      if (dot) dot.className = loaded === totalCount ? 'w-2 h-2 rounded-full bg-emerald-500' : (loaded > 0 ? 'w-2 h-2 rounded-full bg-lime-500' : 'w-2 h-2 rounded-full bg-amber-500');
 
-    function loadAsset(slot, candidates, idx = 0) {
-      if (idx >= candidates.length || ASSETS[slot]) return;
-      const img = new Image();
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        if (!ASSETS[slot]) {
-          // 若為 .png 則保留原生透明背景，不執行強制去背
-          const isPng = candidates[idx].toLowerCase().endsWith('.png');
-          ASSETS[slot] = (slot === 'bg_stage1' || isPng) ? img : removeOffWhiteBg(img);
-          if (slot === 'hero_actions') {
-            hudPortraitImg.src = candidates[idx];
-            hudPortraitImg.style.objectPosition = '12% 22%';
-            hudPortraitImg.style.transform = 'scale(3.6)';
-            hudPortraitImg.classList.remove('hidden');
-            hudPortraitSvg.classList.add('hidden');
-          }
-          updateAssetBadge();
+      if (loadingBar) loadingBar.style.width = `${pct}%`;
+      if (loadingPctText) loadingPctText.textContent = `${pct}%`;
+
+      if (doneCount < totalCount) {
+        btnStart.disabled = true;
+        btnStart.textContent = `圖檔載入中... (${doneCount}/${totalCount})`;
+        if (loadingStatusText) loadingStatusText.textContent = `正在載入手繪圖檔 (${loaded}/${totalCount})...`;
+      } else {
+        assetsReady = true;
+        btnStart.disabled = false;
+        btnStart.textContent = '開始冒險';
+        btnStart.classList.add('cursor-pointer');
+        if (loadingStatusText) {
+          loadingStatusText.textContent = loaded === totalCount
+            ? '所有手繪圖檔載入完成！'
+            : `載入完成（成功 ${loaded}/${totalCount}，其餘使用備援畫面）`;
         }
-      };
-      img.onerror = () => loadAsset(slot, candidates, idx + 1);
-      img.src = candidates[idx];
+      }
     }
 
-    function autoLoadLocalAssets() {
-      Object.entries(ASSET_CANDIDATES).forEach(([slot, list]) => loadAsset(slot, list, 0));
-      updateAssetBadge();
+    function loadAssetPromise(slot, candidates) {
+      return new Promise((resolve) => {
+        const tryNext = (idx) => {
+          if (idx >= candidates.length) {
+            resolve(false);
+            return;
+          }
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            const isPng = candidates[idx].toLowerCase().endsWith('.png');
+            ASSETS[slot] = (slot === 'bg_stage1' || isPng) ? img : removeOffWhiteBg(img);
+            if (slot === 'hero_actions') {
+              hudPortraitImg.src = candidates[idx];
+              hudPortraitImg.style.objectPosition = '12% 22%';
+              hudPortraitImg.style.transform = 'scale(3.6)';
+              hudPortraitImg.classList.remove('hidden');
+              hudPortraitSvg.classList.add('hidden');
+            }
+            resolve(true);
+          };
+          img.onerror = () => tryNext(idx + 1);
+          img.src = candidates[idx];
+        };
+        tryNext(0);
+      });
+    }
+
+    async function preloadAllAssets() {
+      const entries = Object.entries(ASSET_CANDIDATES);
+      const total = entries.length;
+      let done = 0;
+      updateAssetBadge(done, total);
+
+      await Promise.all(
+        entries.map(([slot, list]) =>
+          loadAssetPromise(slot, list).then(() => {
+            done++;
+            updateAssetBadge(done, total);
+          })
+        )
+      );
     }
 
     // 輸入
@@ -341,9 +394,9 @@
     let player, enemies = [], props = [], pickups = [], particles = [], floaters = [], nextEnemyId = 1;
 
     const ZONES = [
-      { name: '區 1/3：林間木橋', lockX: 0, triggerX: 60, spawned: false, spawn: () => [createEnemy('goblin', 760, 485), createEnemy('goblin', 920, 545)] },
-      { name: '區 2/3：樹屋空地', lockX: 1050, triggerX: 1180, spawned: false, spawn: () => [createEnemy('goblin', 1920, 460), createEnemy('bandit', 2060, 535), createEnemy('goblin', 1120, 550), createEnemy('bandit', 2140, 470)] },
-      { name: '區 3/3：古老石拱門', lockX: 2150, triggerX: 2300, spawned: false, spawn: () => [createEnemy('boss', 3120, 505), createEnemy('goblin', 3020, 445)] }
+      { name: '區 1/3：林間道路', lockX: 0, triggerX: 60, spawned: false, spawn: () => [createEnemy('goblin', 760, 495), createEnemy('goblin', 920, 555)] },
+      { name: '區 2/3：樹屋空地', lockX: 1050, triggerX: 1180, spawned: false, spawn: () => [createEnemy('goblin', 1920, 475), createEnemy('bandit', 2060, 545), createEnemy('goblin', 1120, 560), createEnemy('bandit', 2140, 485)] },
+      { name: '區 3/3：古老石拱門', lockX: 2150, triggerX: 2300, spawned: false, spawn: () => [createEnemy('boss', 3120, 515), createEnemy('goblin', 3020, 465)] }
     ];
 
     function createEnemy(type, x, z) {
@@ -356,12 +409,12 @@
     function resetGame() {
       cameraX = 0; score = 0; kills = 0; currentZoneIndex = 0; zoneCleared = [false,false,false]; zoneLocked = false; showGo = false; lastTargetEnemy = null;
       ZONES.forEach(z => z.spawned = false);
-      player = { x:190, z:515, y:0, vy:0, facing:1, hp:100, maxHp:100, sp:100, maxSp:100, state:'idle', stateTimer:0, comboStep:0, comboWindow:0, attackHitIds:new Set(), invulnTimer:0, walkPhase:0 };
+      player = { x:190, z:525, y:0, vy:0, facing:1, hp:100, maxHp:100, sp:100, maxSp:100, state:'idle', stateTimer:0, comboStep:0, comboWindow:0, attackHitIds:new Set(), invulnTimer:0, walkPhase:0 };
       enemies = []; pickups = []; particles = [];
       props = [
-        { id:1, type:'barrel', x:1360, z:455, hp:20, hitFlash:0, drop:'potion' },
+        { id:1, type:'barrel', x:1360, z:470, hp:20, hitFlash:0, drop:'potion' },
         { id:2, type:'crate', x:1580, z:575, hp:20, hitFlash:0, drop:'coin' },
-        { id:3, type:'barrel', x:1810, z:445, hp:20, hitFlash:0, drop:'potion' },
+        { id:3, type:'barrel', x:1810, z:465, hp:20, hitFlash:0, drop:'potion' },
         { id:4, type:'crate', x:2480, z:575, hp:20, hitFlash:0, drop:'potion' }
       ];
       floaters = Array.from({ length: 36 }, () => ({ x: Math.random()*WORLD_W, y: 60+Math.random()*520, r: 2+Math.random()*3.5, speed: 0.25+Math.random()*0.4, phase: Math.random()*6.28 }));
@@ -377,6 +430,7 @@
     function spawnText(x, y, text, color = '#fff') { particles.push({ type:'text', x, y, vx:0, vy:-80, life:0.65, maxLife:0.65, text, color }); }
 
     function startGame() {
+      if (!assetsReady) return;
       SoundFX.init(); resetGame(); gameState = 'playing';
       startScreen.classList.add('hidden'); endScreen.classList.add('hidden'); endScreen.classList.remove('flex');
       hudLayer.classList.remove('hidden'); hudLayer.classList.add('flex');
@@ -391,7 +445,7 @@
       document.getElementById('end-kills').textContent = kills;
       endScreen.classList.remove('hidden'); endScreen.classList.add('flex');
     }
-    document.getElementById('btn-start').addEventListener('click', startGame);
+    btnStart.addEventListener('click', startGame);
     document.getElementById('btn-restart').addEventListener('click', startGame);
 
     function performHit(rangeX, rangeZ, dmg, kb, knockUp, isHeavy) {
@@ -564,7 +618,7 @@
       const fh = sheet.height;
       const sx = frameIndex * fw;
       const dw = (fw / fh) * drawHeight;
-      ctx.drawImage(sheet, sx, 0, fw, fh, -dw * 0.5, -drawHeight + 12, dw, drawHeight);
+      ctx.drawImage(sheet, sx, 0, fw, fh, -dw * 0.5, -drawHeight + 18, dw, drawHeight);
     }
 
     function drawPlayer() {
@@ -573,7 +627,7 @@
       ctx.beginPath(); ctx.ellipse(player.x, player.z, 32, 11, 0, 0, Math.PI * 2); ctx.fill();
       if (player.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) ctx.globalAlpha = 0.45;
       ctx.translate(player.x, player.z + player.y);
-      ctx.scale(player.facing, 1); // 主角圖檔朝右：往右(1)原圖、往左(-1)水平翻轉
+      ctx.scale(player.facing, 1);
 
       if (ASSETS.hero_actions) {
         let frame = 0;
@@ -587,7 +641,6 @@
         return;
       }
 
-      // 備援
       ctx.fillStyle = '#4e9168'; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
       drawRoundRect(-18, -72, 36, 56, 14); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fde3cb'; ctx.beginPath(); ctx.arc(0, -84, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -599,7 +652,7 @@
       ctx.fillStyle = 'rgba(58,42,26,0.28)';
       ctx.beginPath(); ctx.ellipse(e.x, e.z, e.radius, 11, 0, 0, Math.PI * 2); ctx.fill();
       ctx.translate(e.x, e.z + e.y);
-      ctx.scale(-e.facing, 1); // 敵人原圖朝左：玩家在左(e.facing=-1)維持原圖朝左，玩家在右(e.facing=1)自動翻轉朝右
+      ctx.scale(-e.facing, 1);
       if (e.hp <= 0) ctx.globalAlpha = Math.max(0, 1 - e.stateTimer * 1.8);
 
       const sheet = e.type === 'boss' ? ASSETS.boss_actions
@@ -621,7 +674,6 @@
         return;
       }
 
-      // 備援圓形
       ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
       ctx.fillStyle = e.hitFlash > 0 ? '#fff' : (e.type === 'bandit' ? '#735844' : (e.type === 'boss' ? '#5e9649' : '#85b865'));
       ctx.beginPath(); ctx.ellipse(0, -e.height * 0.4, e.radius, e.height * 0.35, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -668,7 +720,11 @@
       update(Math.min(0.05, (now - lastTime) / 1000)); lastTime = now; render();
       requestAnimationFrame(gameLoop);
     }
-    window.addEventListener('DOMContentLoaded', () => { resetGame(); autoLoadLocalAssets(); requestAnimationFrame(gameLoop); });
+    window.addEventListener('DOMContentLoaded', () => {
+      resetGame();
+      preloadAllAssets();
+      requestAnimationFrame(gameLoop);
+    });
   </script>
 </body>
 </html>
