@@ -73,7 +73,7 @@
           </div>
         </div>
 
-        <!-- 右上角：狀態與敵人（已移除圖檔載入數量徽章） -->
+        <!-- 右上角：狀態與敵人 -->
         <div class="flex flex-col items-end gap-2">
           <div class="flex items-center gap-2 pointer-events-auto">
             <div class="parchment-panel px-3 py-1.5 flex items-center gap-3 text-xs sm:text-sm font-bold text-[#4a3525]">
@@ -140,12 +140,12 @@
         <h1 class="text-3xl sm:text-4xl font-black text-[#4a3525] mb-2 float-slow">森之冒險者</h1>
         <p class="text-sm sm:text-base font-bold text-[#75543a] mb-4">手繪捲軸 Demo・第一關</p>
         <p class="text-xs sm:text-sm text-[#5c422e] leading-relaxed mb-5">
-          與肩上的小萌寵一同踏上森林冒險！跨過森林道路、擊破木桶與寶箱收集藥水，在古老石拱門前擊敗「哥布林首領」吧！
+          與肩上的小萌寵一同踏上森林冒險！敵人會從四周隨機突襲，擊破木桶與寶箱收集藥水，在古老石拱門前擊敗「哥布林首領」吧！
         </p>
 
         <p class="rotate-hint text-xs font-bold text-[#c95e2c] mb-3">手機轉成橫向，畫面會更大</p>
 
-        <!-- 載入進度條（全部載入完成後自動隱藏） -->
+        <!-- 載入進度條 -->
         <div id="loading-wrap" class="w-full mb-4">
           <div class="flex items-center justify-between text-[11px] font-bold text-[#6b4c35] mb-1">
             <span id="loading-status-text">正在準備手繪圖檔...</span>
@@ -265,7 +265,6 @@
     const hudPortraitImg = document.getElementById('hud-portrait-img');
     const hudPortraitSvg = document.getElementById('hud-portrait-svg');
 
-    // 自動去背函式（僅用於備援的 .jpg 淺色底圖；透明背景 .png 不執行此函式）
     function removeOffWhiteBg(img) {
       const off = document.createElement('canvas');
       off.width = img.naturalWidth || img.width;
@@ -287,7 +286,6 @@
       return off;
     }
 
-    // 受擊閃白用的亮色版圖檔（每張只產生一次）
     const flashCache = new Map();
     function getFlashSheet(sheet) {
       let c = flashCache.get(sheet);
@@ -304,7 +302,6 @@
       return c;
     }
 
-    // 圖檔預載管理器（共 6 張：背景、主角、哥布林、山賊、Boss、道具寶箱）
     const ASSETS = {
       bg_stage1: null,
       hero_actions: null,
@@ -346,10 +343,7 @@
     function loadAssetPromise(slot, candidates) {
       return new Promise((resolve) => {
         const tryNext = (idx) => {
-          if (idx >= candidates.length) {
-            resolve(false);
-            return;
-          }
+          if (idx >= candidates.length) { resolve(false); return; }
           const img = new Image();
           img.onload = () => {
             const isPng = candidates[idx].toLowerCase().endsWith('.png');
@@ -375,15 +369,7 @@
       const total = entries.length;
       let done = 0;
       updateLoadingUI(done, total);
-
-      await Promise.all(
-        entries.map(([slot, list]) =>
-          loadAssetPromise(slot, list).then(() => {
-            done++;
-            updateLoadingUI(done, total);
-          })
-        )
-      );
+      await Promise.all(entries.map(([slot, list]) => loadAssetPromise(slot, list).then(() => { done++; updateLoadingUI(done, total); })));
     }
 
     // 輸入
@@ -416,29 +402,48 @@
       btn.addEventListener('contextmenu', (e) => e.preventDefault());
     });
 
+    // 隨機小幫手
+    function rand(min, max) { return min + Math.random() * (max - min); }
+    function randInt(min, max) { return Math.floor(rand(min, max + 1)); }
+
     // 遊戲狀態
     let gameState = 'title', time = 0, hitstopTimer = 0, shakeTimer = 0, shakePower = 0;
     let cameraX = 0, score = 0, kills = 0, currentZoneIndex = 0, zoneCleared = [false,false,false], zoneLocked = false, lastTargetEnemy = null, showGo = false;
     let player, enemies = [], props = [], pickups = [], particles = [], nextEnemyId = 1, atkBuffer = 0;
+    let remainingToSpawn = 0, nextSpawnTimer = 0;
 
+    // 隨機波次設定
     const ZONES = [
-      { name: '區 1/3：林間道路', lockX: 0, triggerX: 60, spawned: false, spawn: () => [createEnemy('goblin', 760, 495), createEnemy('goblin', 920, 555)] },
-      { name: '區 2/3：樹屋空地', lockX: 1050, triggerX: 1180, spawned: false, spawn: () => [createEnemy('goblin', 1920, 475), createEnemy('bandit', 2060, 545), createEnemy('goblin', 1120, 560), createEnemy('bandit', 2140, 485)] },
-      { name: '區 3/3：古老石拱門', lockX: 2150, triggerX: 2300, spawned: false, spawn: () => [createEnemy('boss', 3120, 515), createEnemy('goblin', 3020, 465)] }
+      { name: '區 1/3：林間道路', lockX: 0, triggerX: 60, spawned: false, minTotal: 3, maxTotal: 4, boss: false, pool: ['goblin', 'goblin', 'goblin', 'bandit'] },
+      { name: '區 2/3：樹屋空地', lockX: 1050, triggerX: 1180, spawned: false, minTotal: 5, maxTotal: 7, boss: false, pool: ['goblin', 'bandit'] },
+      { name: '區 3/3：古老石拱門', lockX: 2150, triggerX: 2300, spawned: false, minTotal: 2, maxTotal: 3, boss: true, pool: ['goblin', 'bandit'] }
     ];
 
     function createEnemy(type, x, z) {
       const id = nextEnemyId++;
-      if (type === 'goblin') return { id, type, name: '森林哥布林', x, z, y:0, vy:0, vx:0, facing:-1, hp:48, maxHp:48, state:'idle', stateTimer:0, attackCd:1.1, hitFlash:0, walkPhase:0, radius:32, height:105, scoreVal:150 };
-      if (type === 'bandit') return { id, type, name: '粗壯山賊', x, z, y:0, vy:0, vx:0, facing:-1, hp:82, maxHp:82, state:'idle', stateTimer:0, attackCd:1.3, hitFlash:0, walkPhase:0, radius:38, height:128, scoreVal:280 };
-      return { id, type:'boss', name: '哥布林首領', x, z, y:0, vy:0, vx:0, facing:-1, hp:240, maxHp:240, state:'idle', stateTimer:0, attackCd:1.4, hitFlash:0, walkPhase:0, radius:54, height:168, scoreVal:1000 };
+      if (type === 'goblin') return { id, type, name: '森林哥布林', x, z, y:0, vy:0, vx:0, facing:-1, hp:48, maxHp:48, state:'idle', stateTimer:0, attackCd:rand(0.8, 1.5), hitFlash:0, walkPhase:rand(0, 6), radius:32, height:105, scoreVal:150, landSquash:0 };
+      if (type === 'bandit') return { id, type, name: '粗壯山賊', x, z, y:0, vy:0, vx:0, facing:-1, hp:82, maxHp:82, state:'idle', stateTimer:0, attackCd:rand(1.0, 1.7), hitFlash:0, walkPhase:rand(0, 6), radius:38, height:128, scoreVal:280, landSquash:0 };
+      return { id, type:'boss', name: '哥布林首領', x, z, y:0, vy:0, vx:0, facing:-1, hp:240, maxHp:240, state:'idle', stateTimer:0, attackCd:1.3, hitFlash:0, walkPhase:0, radius:54, height:168, scoreVal:1000, landSquash:0 };
+    }
+
+    // 從畫面左或右側隨機邊緣刷出敵人
+    function spawnRandomEnemy(zone, forceType = null) {
+      const type = forceType || zone.pool[randInt(0, zone.pool.length - 1)];
+      const fromRight = Math.random() < 0.72 || type === 'boss';
+      const spawnX = fromRight
+        ? zone.lockX + VIEW_W + rand(40, 140)
+        : Math.max(40, zone.lockX - rand(40, 120));
+      const spawnZ = rand(GROUND_TOP + 15, GROUND_BOTTOM - 15);
+      const e = createEnemy(type, spawnX, spawnZ);
+      enemies.push(e);
+      spawnDust(spawnX, spawnZ, 5);
     }
 
     function resetGame() {
       cameraX = 0; score = 0; kills = 0; currentZoneIndex = 0; zoneCleared = [false,false,false]; zoneLocked = false; showGo = false; lastTargetEnemy = null;
-      shakeTimer = 0; hitstopTimer = 0; atkBuffer = 0; releaseAllKeys();
+      shakeTimer = 0; hitstopTimer = 0; atkBuffer = 0; remainingToSpawn = 0; nextSpawnTimer = 0; releaseAllKeys();
       ZONES.forEach(z => z.spawned = false);
-      player = { x:190, z:525, y:0, vy:0, facing:1, hp:100, maxHp:100, sp:100, maxSp:100, state:'idle', stateTimer:0, comboStep:0, comboWindow:0, attackHitIds:new Set(), invulnTimer:0, walkPhase:0 };
+      player = { x:190, z:525, y:0, vy:0, facing:1, hp:100, maxHp:100, sp:100, maxSp:100, state:'idle', stateTimer:0, comboStep:0, comboWindow:0, attackHitIds:new Set(), invulnTimer:0, walkPhase:0, landSquash:0, stepTimer:0 };
       enemies = []; pickups = []; particles = [];
       props = [
         { id:1, type:'barrel', x:1360, z:470, hp:20, hitFlash:0, drop:'potion' },
@@ -451,11 +456,16 @@
 
     function spawnSpark(x, y, color = '#ffe57f', count = 8, size = 6) {
       for (let i = 0; i < count; i++) {
-        const a = Math.random()*6.28, s = 80+Math.random()*200;
-        particles.push({ type:'spark', x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-30, life:0.35, maxLife:0.35, size, color });
+        const a = Math.random()*6.28, s = 80+Math.random()*220;
+        particles.push({ type:'spark', x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s-35, life:0.35, maxLife:0.35, size, color });
       }
     }
-    function spawnText(x, y, text, color = '#fff') { particles.push({ type:'text', x, y, vx:0, vy:-80, life:0.65, maxLife:0.65, text, color }); }
+    function spawnDust(x, z, count = 4) {
+      for (let i = 0; i < count; i++) {
+        particles.push({ type:'dust', x: x + rand(-18, 18), y: z + rand(-6, 6), vx: rand(-45, 45), vy: rand(-38, -12), life: rand(0.28, 0.45), maxLife: 0.45, size: rand(7, 13), color: 'rgba(222, 205, 170, 0.85)' });
+      }
+    }
+    function spawnText(x, y, text, color = '#fff') { particles.push({ type:'text', x, y, vx:0, vy:-85, life:0.65, maxLife:0.65, text, color }); }
 
     function startGame() {
       if (!assetsReady) return;
@@ -482,13 +492,14 @@
         const dx = (e.x - player.x) * player.facing, dz = Math.abs(e.z - player.z);
         if (dx >= -25 && dx <= rangeX && dz <= rangeZ) {
           player.attackHitIds.add(e.id); e.hp = Math.max(0, e.hp - dmg); e.hitFlash = 0.14; e.vx = player.facing * kb;
-          if (knockUp < 0) { e.vy = knockUp; e.state = 'knockdown'; e.stateTimer = 0.6; } else { e.state = 'hurt'; e.stateTimer = 0.28; }
+          if (knockUp < 0) { e.vy = knockUp; e.state = 'knockdown'; e.stateTimer = 0.65; } else { e.state = 'hurt'; e.stateTimer = 0.28; }
           lastTargetEnemy = e; score += isHeavy ? 25 : 15; hitstopTimer = isHeavy ? 0.06 : 0.035;
           shakePower = isHeavy ? 8 : 4; shakeTimer = 0.12;
-          spawnSpark(e.x, e.z + e.y - 50, isHeavy ? '#ffd54f' : '#fff', 9, 6);
-          spawnText(e.x, e.z + e.y - 90, `${dmg}`, isHeavy ? '#ffe066' : '#fff');
+          spawnSpark(e.x, e.z + e.y - 50, isHeavy ? '#ffd54f' : '#fff', isHeavy ? 12 : 8, isHeavy ? 7 : 5);
+          spawnDust(e.x, e.z, 3);
+          spawnText(e.x, e.z + e.y - 95, `${dmg}`, isHeavy ? '#ffe066' : '#fff');
           isHeavy ? SoundFX.heavyHit() : SoundFX.hit();
-          if (e.hp <= 0) { kills++; e.stateTimer = 0; score += e.scoreVal; spawnText(e.x, e.z - 110, `+${e.scoreVal}`, '#a8f08c'); }
+          if (e.hp <= 0) { kills++; e.stateTimer = 0; score += e.scoreVal; spawnText(e.x, e.z - 115, `+${e.scoreVal}`, '#a8f08c'); spawnDust(e.x, e.z, 8); }
         }
       });
       props.forEach(p => {
@@ -496,7 +507,8 @@
         const dx = (p.x - player.x) * player.facing, dz = Math.abs(p.z - player.z);
         if (dx >= -25 && dx <= rangeX && dz <= rangeZ) {
           player.attackHitIds.add('p'+p.id); p.hp -= dmg; p.hitFlash = 0.14; SoundFX.breakBarrel();
-          if (p.hp <= 0) { score += 100; pickups.push({ x:p.x, z:p.z, y:-10, vy:-180, type:p.drop, life:20 }); }
+          spawnSpark(p.x, p.z - 28, '#e8c488', 6, 5);
+          if (p.hp <= 0) { score += 100; spawnDust(p.x, p.z, 7); pickups.push({ x:p.x, z:p.z, y:-10, vy:-180, type:p.drop, life:20 }); }
         }
       });
     }
@@ -505,6 +517,7 @@
       if (player.invulnTimer > 0 || gameState !== 'playing') return;
       player.hp = Math.max(0, player.hp - dmg); player.invulnTimer = 0.75; player.state = 'hurt'; player.stateTimer = 0.2;
       player.x += dir * 24; shakePower = 6; shakeTimer = 0.14; SoundFX.playerHurt();
+      spawnSpark(player.x, player.z - 45, '#ff8a80', 8, 5);
       spawnText(player.x, player.z - 95, `-${dmg}`, '#ff9482');
       if (player.hp <= 0) { gameState = 'dying'; shakeTimer = 0; updateHUD(); setTimeout(() => endGame(false), 450); }
     }
@@ -520,7 +533,6 @@
       if (keys['ArrowRight'] || keys['KeyD']) mx += 1;
       if (keys['ArrowUp'] || keys['KeyW']) mz -= 1;
       if (keys['ArrowDown'] || keys['KeyS']) mz += 1;
-      // 攻擊輸入緩衝：出招中提早按下也算數
       if (justPressed['KeyJ'] || justPressed['KeyZ']) atkBuffer = 0.15;
       else if (atkBuffer > 0) atkBuffer -= dt;
       const pAtk = atkBuffer > 0;
@@ -530,6 +542,7 @@
       player.sp = Math.min(player.maxSp, player.sp + 14 * dt);
       if (player.invulnTimer > 0) player.invulnTimer -= dt;
       if (player.comboWindow > 0) player.comboWindow -= dt;
+      if (player.landSquash > 0) player.landSquash = Math.max(0, player.landSquash - dt * 4);
 
       if (player.state === 'hurt') { player.stateTimer -= dt; if (player.stateTimer <= 0) player.state = 'idle'; }
       else if (player.state === 'magic') {
@@ -544,32 +557,78 @@
         if (mx !== 0 || mz !== 0) {
           player.x += mx * 280 * dt; player.z += mz * 165 * dt;
           if (mx !== 0) player.facing = mx > 0 ? 1 : -1;
-          if (player.y === 0) { player.state = 'walk'; player.walkPhase += dt * 11; }
+          if (player.y === 0) {
+            player.state = 'walk';
+            player.walkPhase += dt * 11;
+            player.stepTimer -= dt;
+            if (player.stepTimer <= 0) { spawnDust(player.x, player.z, 1); player.stepTimer = 0.22; }
+          }
         } else if (player.y === 0) player.state = 'idle';
 
-        if (pMag && player.sp >= 35 && player.y === 0) { player.sp -= 35; player.state = 'magic'; player.stateTimer = 0.45; player.attackHitIds.clear(); SoundFX.magic(); }
-        else if (pAtk && player.state !== 'jumpkick') {
+        if (pMag && player.sp >= 35 && player.y === 0) {
+          player.sp -= 35; player.state = 'magic'; player.stateTimer = 0.45; player.attackHitIds.clear();
+          SoundFX.magic(); spawnSpark(player.x, player.z - 45, '#ffe066', 14, 7);
+        } else if (pAtk && player.state !== 'jumpkick') {
           atkBuffer = 0;
           if (player.y < -12) { player.state = 'jumpkick'; player.attackHitIds.clear(); SoundFX.swing(); }
-          else { player.state = 'attack'; player.attackHitIds.clear(); player.comboStep = player.comboWindow > 0 ? (player.comboStep % 3) + 1 : 1; player.stateTimer = player.comboStep === 3 ? 0.32 : 0.24; player.comboWindow = 0.52; SoundFX.swing(); }
-        } else if (pJump && player.y === 0) { player.vy = -510; player.state = 'jump'; SoundFX.jump(); }
+          else {
+            player.state = 'attack'; player.attackHitIds.clear();
+            player.comboStep = player.comboWindow > 0 ? (player.comboStep % 3) + 1 : 1;
+            player.stateTimer = player.comboStep === 3 ? 0.32 : 0.24;
+            player.comboWindow = 0.52; SoundFX.swing();
+            player.x += player.facing * 8; // 出招微向前踏步
+          }
+        } else if (pJump && player.y === 0) {
+          player.vy = -510; player.state = 'jump'; SoundFX.jump(); spawnDust(player.x, player.z, 4);
+        }
       }
 
       if (player.y < 0 || player.vy < 0) {
         player.y += player.vy * dt; player.vy += 1350 * dt;
         if (player.state === 'jumpkick') performHit(115, 52, 22, 240, -220, true);
-        if (player.y >= 0) { player.y = 0; player.vy = 0; if (player.state === 'jump' || player.state === 'jumpkick') player.state = 'idle'; }
+        if (player.y >= 0) {
+          player.y = 0; player.vy = 0; player.landSquash = 1;
+          spawnDust(player.x, player.z, 4);
+          if (player.state === 'jump' || player.state === 'jumpkick') player.state = 'idle';
+        }
       }
 
       player.z = Math.max(GROUND_TOP, Math.min(GROUND_BOTTOM, player.z));
       player.x = Math.max(cameraX + 45, Math.min(zoneLocked ? cameraX + VIEW_W - 45 : WORLD_W - 70, player.x));
 
+      // 區域觸發與隨機敵人波次生成
       const az = ZONES[currentZoneIndex];
-      if (az && !az.spawned && player.x >= az.triggerX) { az.spawned = true; zoneLocked = true; showGo = false; enemies.push(...az.spawn()); }
+      if (az && !az.spawned && player.x >= az.triggerX) {
+        az.spawned = true;
+        zoneLocked = true;
+        showGo = false;
+        const total = randInt(az.minTotal, az.maxTotal);
+        if (az.boss) {
+          spawnRandomEnemy(az, 'boss');
+          spawnRandomEnemy(az);
+          remainingToSpawn = Math.max(0, total - 1);
+        } else {
+          const firstWave = Math.min(2, total);
+          for (let i = 0; i < firstWave; i++) spawnRandomEnemy(az);
+          remainingToSpawn = total - firstWave;
+        }
+        nextSpawnTimer = rand(1.4, 2.6);
+      }
+
+      if (az && az.spawned && remainingToSpawn > 0) {
+        nextSpawnTimer -= dt;
+        const aliveCount = enemies.filter(e => e.hp > 0).length;
+        if (nextSpawnTimer <= 0 || aliveCount <= 1) {
+          spawnRandomEnemy(az);
+          remainingToSpawn--;
+          nextSpawnTimer = rand(1.8, 3.2);
+        }
+      }
+
       const targetCamX = zoneLocked ? az.lockX : Math.max(cameraX, Math.min(WORLD_W - VIEW_W, player.x - VIEW_W * 0.36));
       cameraX += (targetCamX - cameraX) * Math.min(1, dt * 6);
 
-      if (az && az.spawned && enemies.every(e => e.hp <= 0) && !zoneCleared[currentZoneIndex]) {
+      if (az && az.spawned && remainingToSpawn === 0 && enemies.every(e => e.hp <= 0) && !zoneCleared[currentZoneIndex]) {
         zoneCleared[currentZoneIndex] = true; zoneLocked = false;
         if (currentZoneIndex < ZONES.length - 1) { currentZoneIndex++; showGo = true; }
         else setTimeout(() => endGame(true), 600);
@@ -577,7 +636,11 @@
 
       enemies.forEach(e => {
         if (e.hitFlash > 0) e.hitFlash -= dt;
-        if (e.y < 0 || e.vy < 0) { e.y += e.vy * dt; e.vy += 1250 * dt; if (e.y >= 0) { e.y = 0; e.vy = 0; } }
+        if (e.landSquash > 0) e.landSquash = Math.max(0, e.landSquash - dt * 4);
+        if (e.y < 0 || e.vy < 0) {
+          e.y += e.vy * dt; e.vy += 1250 * dt;
+          if (e.y >= 0) { e.y = 0; e.vy = 0; e.landSquash = 0.8; spawnDust(e.x, e.z, 3); }
+        }
         if (e.hp <= 0) { e.stateTimer += dt; return; }
         if (e.state === 'hurt' || e.state === 'knockdown') { e.x += e.vx * dt; e.vx *= Math.pow(0.06, dt); e.stateTimer -= dt; if (e.stateTimer <= 0 && e.y === 0) e.state = 'idle'; }
         else if (e.state === 'attack') {
@@ -589,7 +652,7 @@
           e.facing = dx >= 0 ? 1 : -1; e.attackCd -= dt;
           if (Math.abs(dx) > (e.type==='boss'?95:70) || Math.abs(dz) > 24) {
             e.x += Math.sign(dx) * (e.type==='goblin'?115:98) * dt; e.z += Math.sign(dz) * 75 * dt; e.walkPhase += dt * 7; e.state = 'walk';
-          } else { e.state = 'idle'; if (e.attackCd <= 0) { e.state = 'attack'; e.stateTimer = 0.48; e.attackCd = 1.6; } }
+          } else { e.state = 'idle'; if (e.attackCd <= 0) { e.state = 'attack'; e.stateTimer = 0.48; e.attackCd = rand(1.3, 1.9); } }
         }
         e.z = Math.max(GROUND_TOP, Math.min(GROUND_BOTTOM, e.z));
       });
@@ -657,20 +720,48 @@
 
     function drawPlayer() {
       ctx.save();
+      const shadowScale = Math.max(0.55, 1 + player.y / 280);
       ctx.fillStyle = 'rgba(58,42,26,0.28)';
-      ctx.beginPath(); ctx.ellipse(player.x, player.z, 32, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(player.x, player.z, 32 * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2); ctx.fill();
       if (player.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) ctx.globalAlpha = 0.45;
       ctx.translate(player.x, player.z + player.y);
       ctx.scale(player.facing, 1);
 
+      // 魔法旋風雙層光環
+      if (player.state === 'magic') {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 224, 102, 0.85)';
+        ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.ellipse(0, -55, 100 + Math.sin(time * 36) * 10, 32, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(130, 214, 120, 0.78)';
+        ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.ellipse(0, -55, 120, 40, 0, time * 14, time * 14 + Math.PI * 1.4); ctx.stroke();
+        ctx.restore();
+      }
+
       if (ASSETS.hero_actions) {
-        let frame = 0;
-        let bob = Math.sin(time * 4.5) * 2;
-        if (player.state === 'jumpkick') { frame = 3; bob = 0; }
-        else if (player.state === 'attack' || player.state === 'magic') { frame = 2; bob = 0; }
-        else if (player.state === 'walk') { frame = 1; bob = -Math.abs(Math.sin(player.walkPhase)) * 7; }
+        let frame = 0, bob = 0, tilt = 0, sx = 1, sy = 1;
+        if (player.state === 'jumpkick') { frame = 3; tilt = 0.08; sx = 1.04; sy = 0.96; }
+        else if (player.state === 'attack' || player.state === 'magic') { frame = 2; tilt = 0.07; sx = 1.05; sy = 0.96; }
+        else if (player.state === 'walk') { frame = 1; bob = -Math.abs(Math.sin(player.walkPhase)) * 7; tilt = Math.sin(player.walkPhase) * 0.04; }
+        else if (player.state === 'jump') { frame = 1; sx = 0.93; sy = 1.07; }
+        else { const br = Math.sin(time * 4.5); bob = br * 1.5; sx = 1 - br * 0.012; sy = 1 + br * 0.015; }
+        if (player.landSquash > 0) { sx += player.landSquash * 0.14; sy -= player.landSquash * 0.12; }
+
         ctx.translate(0, bob);
+        ctx.rotate(tilt);
+        ctx.scale(sx, sy);
         drawSheetFrame(ASSETS.hero_actions, frame, 168, 18);
+
+        // 攻擊弧光殘影
+        if (player.state === 'attack' && player.stateTimer < 0.22 && player.stateTimer > 0.04) {
+          ctx.save();
+          ctx.strokeStyle = player.comboStep === 3 ? 'rgba(255, 213, 79, 0.92)' : 'rgba(255, 248, 196, 0.85)';
+          ctx.lineWidth = player.comboStep === 3 ? 11 : 7;
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(28, -68, player.comboStep === 3 ? 72 : 58, -1.25, 0.45); ctx.stroke();
+          ctx.restore();
+        }
         ctx.restore();
         return;
       }
@@ -683,8 +774,9 @@
 
     function drawEnemy(e) {
       ctx.save();
+      const shadowScale = Math.max(0.55, 1 + e.y / 280);
       ctx.fillStyle = 'rgba(58,42,26,0.28)';
-      ctx.beginPath(); ctx.ellipse(e.x, e.z, e.radius, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(e.x, e.z, e.radius * shadowScale, 11 * shadowScale, 0, 0, Math.PI * 2); ctx.fill();
       ctx.translate(e.x, e.z + e.y);
       ctx.scale(-e.facing, 1);
       if (e.hp <= 0) ctx.globalAlpha = Math.max(0, 1 - e.stateTimer * 1.8);
@@ -694,14 +786,35 @@
                   : ASSETS.goblin_actions;
 
       if (sheet) {
-        let frame = 0;
-        let bob = Math.sin(time * 4 + e.id) * 2;
-        if (e.state === 'hurt' || e.state === 'knockdown' || e.hp <= 0) { frame = 3; bob = 0; }
-        else if (e.state === 'attack') { frame = 2; bob = 0; }
-        else if (e.state === 'walk') { frame = 1; bob = -Math.abs(Math.sin(e.walkPhase)) * 6; }
+        let frame = 0, bob = 0, tilt = 0, sx = 1, sy = 1;
+        if (e.state === 'hurt' || e.state === 'knockdown' || e.hp <= 0) {
+          frame = 3;
+          if (e.y < -8) tilt = 0.25;
+        } else if (e.state === 'attack') {
+          frame = 2; tilt = -0.06; sx = 1.05; sy = 0.96;
+        } else if (e.state === 'walk') {
+          frame = 1; bob = -Math.abs(Math.sin(e.walkPhase)) * 6; tilt = Math.sin(e.walkPhase) * 0.035;
+        } else {
+          const br = Math.sin(time * 4 + e.id);
+          bob = br * 1.5; sx = 1 - br * 0.014; sy = 1 + br * 0.016;
+        }
+        if (e.landSquash > 0) { sx += e.landSquash * 0.12; sy -= e.landSquash * 0.1; }
+
         ctx.translate(0, bob);
+        ctx.rotate(tilt);
+        ctx.scale(sx, sy);
         const h = e.type === 'boss' ? 210 : (e.type === 'bandit' ? 162 : 140);
         drawSheetFrame(e.hitFlash > 0 ? getFlashSheet(sheet) : sheet, frame, h, 18);
+
+        // 敵人揮擊警告光弧
+        if (e.state === 'attack' && e.stateTimer < 0.28 && e.stateTimer > 0.1) {
+          ctx.save();
+          ctx.strokeStyle = e.type === 'boss' ? 'rgba(255, 112, 67, 0.85)' : 'rgba(255, 183, 77, 0.78)';
+          ctx.lineWidth = e.type === 'boss' ? 9 : 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.arc(-28, -h * 0.45, e.type === 'boss' ? 76 : 50, Math.PI * 0.7, Math.PI * 1.3); ctx.stroke();
+          ctx.restore();
+        }
         ctx.restore();
         return;
       }
@@ -712,7 +825,6 @@
       ctx.restore();
     }
 
-    // 道具與寶箱繪製（優先使用 items_sheet.png：0=木桶, 1=寶箱, 2=補血藥水, 3=金幣）
     function drawProp(p) {
       ctx.save();
       ctx.fillStyle = 'rgba(58,42,26,0.24)';
@@ -761,8 +873,14 @@
       list.sort((a, b) => a.z - b.z).forEach(i => i.draw());
       particles.forEach(pt => {
         ctx.save(); ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-        if (pt.type === 'text') { ctx.font = '900 22px "Noto Sans TC"'; ctx.textAlign = 'center'; ctx.fillStyle = pt.color; ctx.fillText(pt.text, pt.x, pt.y); }
-        else { ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill(); }
+        if (pt.type === 'text') {
+          ctx.font = '900 22px "Noto Sans TC"'; ctx.textAlign = 'center';
+          ctx.lineWidth = 4; ctx.strokeStyle = '#4a3525'; ctx.strokeText(pt.text, pt.x, pt.y);
+          ctx.fillStyle = pt.color; ctx.fillText(pt.text, pt.x, pt.y);
+        } else {
+          ctx.fillStyle = pt.color;
+          ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.type === 'dust' ? pt.size * (1.4 - (pt.life / pt.maxLife) * 0.4) : pt.size, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.restore();
       });
       ctx.restore(); ctx.restore();
