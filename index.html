@@ -236,7 +236,7 @@
     const hudPortraitImg = document.getElementById('hud-portrait-img');
     const hudPortraitSvg = document.getElementById('hud-portrait-svg');
 
-    // 自動去背函式：將淺米色/白色底色 (#f8f4e8) 轉為透明
+    // 自動去背函式（僅用於備援的 .jpg 淺色底圖；透明背景 .png 不執行此函式）
     function removeOffWhiteBg(img) {
       const off = document.createElement('canvas');
       off.width = img.naturalWidth || img.width;
@@ -246,7 +246,6 @@
       try {
         const imgData = octx.getImageData(0, 0, off.width, off.height);
         const d = imgData.data;
-        // 取左上角顏色當作背景參考色
         const bgR = d[0], bgG = d[1], bgB = d[2];
         for (let i = 0; i < d.length; i += 4) {
           const dr = Math.abs(d[i] - bgR);
@@ -263,7 +262,7 @@
       return off;
     }
 
-    // 圖檔載入管理器（優先讀取統一朝右的四格分解動作圖）
+    // 圖檔載入管理器（優先讀取透明背景 .png，同時支援 ./images/ 與根目錄）
     const ASSETS = {
       bg_stage1: null,
       hero_actions: null,
@@ -273,11 +272,11 @@
     };
 
     const ASSET_CANDIDATES = {
-      bg_stage1: ['./images/bg_stage1.jpg', './images/bg_stage1.png', './bg_stage1.jpg'],
-      hero_actions: ['./images/hero_actions.jpg', './images/hero_actions.png', './hero_actions.jpg'],
-      goblin_actions: ['./images/goblin_actions.jpg', './images/goblin_actions.png', './goblin_actions.jpg'],
-      bandit_actions: ['./images/bandit_actions.jpg', './images/bandit_actions.png', './bandit_actions.jpg'],
-      boss_actions: ['./images/boss_actions.jpg', './images/boss_actions.png', './boss_actions.jpg']
+      bg_stage1: ['./images/bg_stage1.jpg', './images/bg_stage1.png', './bg_stage1.jpg', './bg_stage1.png'],
+      hero_actions: ['./images/hero_actions.png', './images/hero_actions.jpg', './hero_actions.png', './hero_actions.jpg'],
+      goblin_actions: ['./images/goblin_actions.png', './images/goblin_actions.jpg', './goblin_actions.png', './goblin_actions.jpg'],
+      bandit_actions: ['./images/bandit_actions.png', './images/bandit_actions.jpg', './bandit_actions.png', './bandit_actions.jpg'],
+      boss_actions: ['./images/boss_actions.png', './images/boss_actions.jpg', './boss_actions.png', './boss_actions.jpg']
     };
 
     function updateAssetBadge() {
@@ -295,8 +294,9 @@
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         if (!ASSETS[slot]) {
-          // 角色與敵人動作圖自動做底色透明處理
-          ASSETS[slot] = (slot === 'bg_stage1') ? img : removeOffWhiteBg(img);
+          // 若為 .png 則保留原生透明背景，不執行強制去背
+          const isPng = candidates[idx].toLowerCase().endsWith('.png');
+          ASSETS[slot] = (slot === 'bg_stage1' || isPng) ? img : removeOffWhiteBg(img);
           if (slot === 'hero_actions') {
             hudPortraitImg.src = candidates[idx];
             hudPortraitImg.style.objectPosition = '12% 22%';
@@ -573,7 +573,7 @@
       ctx.beginPath(); ctx.ellipse(player.x, player.z, 32, 11, 0, 0, Math.PI * 2); ctx.fill();
       if (player.invulnTimer > 0 && Math.floor(time * 18) % 2 === 0) ctx.globalAlpha = 0.45;
       ctx.translate(player.x, player.z + player.y);
-      ctx.scale(player.facing, 1); // 圖檔統一朝右，往右(1)維持原圖，往左(-1)水平翻轉
+      ctx.scale(player.facing, 1); // 主角圖檔朝右：往右(1)原圖、往左(-1)水平翻轉
 
       if (ASSETS.hero_actions) {
         let frame = 0;
@@ -587,7 +587,7 @@
         return;
       }
 
-      // 備援方塊
+      // 備援
       ctx.fillStyle = '#4e9168'; ctx.strokeStyle = '#4a3525'; ctx.lineWidth = 3;
       drawRoundRect(-18, -72, 36, 56, 14); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fde3cb'; ctx.beginPath(); ctx.arc(0, -84, 18, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -599,7 +599,7 @@
       ctx.fillStyle = 'rgba(58,42,26,0.28)';
       ctx.beginPath(); ctx.ellipse(e.x, e.z, e.radius, 11, 0, 0, Math.PI * 2); ctx.fill();
       ctx.translate(e.x, e.z + e.y);
-      ctx.scale(e.facing, 1); // 圖檔統一朝右，面向玩家在左時(-1)會自動翻轉朝左
+      ctx.scale(-e.facing, 1); // 敵人原圖朝左：玩家在左(e.facing=-1)維持原圖朝左，玩家在右(e.facing=1)自動翻轉朝右
       if (e.hp <= 0) ctx.globalAlpha = Math.max(0, 1 - e.stateTimer * 1.8);
 
       const sheet = e.type === 'boss' ? ASSETS.boss_actions
