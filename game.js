@@ -17,10 +17,42 @@ function drawRoundRect(x, y, w, h, r) {
 
 const SoundFX = {
   ctx: null,
+  buffers: {},
+  _loaded: false,
+  files: {
+    swing: './sounds/swing.wav',
+    hit: './sounds/hit.wav',
+    heavyHit: './sounds/heavy_hit.wav',
+    magic: './sounds/magic.wav',
+    breakBarrel: './sounds/break_barrel.wav'
+  },
   init() {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!this.ctx && AC) this.ctx = new AC();
     if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    if (this.ctx && !this._loaded) {
+      this._loaded = true;
+      Object.entries(this.files).forEach(([key, url]) => {
+        fetch(url)
+          .then(r => r.ok ? r.arrayBuffer() : null)
+          .then(buf => buf ? this.ctx.decodeAudioData(buf) : null)
+          .then(decoded => { if (decoded) this.buffers[key] = decoded; })
+          .catch(() => {});
+      });
+    }
+  },
+  playBuf(key, vol = 0.85, rateJitter = 0.06) {
+    if (!this.ctx || !this.buffers[key]) return false;
+    const src = this.ctx.createBufferSource();
+    const g = this.ctx.createGain();
+    src.buffer = this.buffers[key];
+    // 每次播放微調音高，連擊時聽起來更自然不死板
+    src.playbackRate.value = 1 + (Math.random() - 0.5) * rateJitter * 2;
+    g.gain.value = vol;
+    src.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(0);
+    return true;
   },
   tone(freq, dur, type = 'sine', vol = 0.08) {
     if (!this.ctx) return;
@@ -31,14 +63,14 @@ const SoundFX = {
     o.connect(g); g.connect(this.ctx.destination);
     o.start(); o.stop(this.ctx.currentTime + dur);
   },
-  swing() { this.tone(260, 0.09, 'triangle', 0.06); },
-  hit() { this.tone(150, 0.11, 'square', 0.08); },
-  heavyHit() { this.tone(105, 0.18, 'sawtooth', 0.1); },
+  swing() { if (!this.playBuf('swing', 0.7, 0.08)) this.tone(260, 0.09, 'triangle', 0.06); },
+  hit() { if (!this.playBuf('hit', 0.85, 0.08)) this.tone(150, 0.11, 'square', 0.08); },
+  heavyHit() { if (!this.playBuf('heavyHit', 0.95, 0.05)) this.tone(105, 0.18, 'sawtooth', 0.1); },
+  magic() { if (!this.playBuf('magic', 0.85, 0.04)) this.tone(520, 0.25, 'sine', 0.08); },
+  breakBarrel() { if (!this.playBuf('breakBarrel', 0.85, 0.08)) this.tone(130, 0.14, 'square', 0.07); },
   jump() { this.tone(360, 0.12, 'sine', 0.06); },
-  magic() { this.tone(520, 0.25, 'sine', 0.08); },
   heal() { this.tone(660, 0.18, 'sine', 0.07); },
   equip() { this.tone(740, 0.14, 'triangle', 0.09); },
-  breakBarrel() { this.tone(130, 0.14, 'square', 0.07); },
   playerHurt() { this.tone(120, 0.16, 'sawtooth', 0.08); },
   victory() { this.tone(523, 0.2); setTimeout(() => this.tone(659, 0.2), 180); setTimeout(() => this.tone(784, 0.35), 360); }
 };
