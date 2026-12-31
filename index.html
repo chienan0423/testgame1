@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>森之冒險者：手繪捲軸 Demo (v6 全招式特效 + 試招展示)</title>
+  <title>森之冒險者：手繪捲軸 Demo v8</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,8 +17,8 @@
     <!-- HUD -->
     <div id="hud-layer" class="pointer-events-none fixed inset-0 z-10 hidden flex-col justify-between p-3 sm:p-4">
       <div class="flex items-start justify-between gap-2 w-full">
-        <!-- 左上角：主角狀態與目前裝備 -->
-        <div class="flex flex-col gap-1.5">
+        <!-- 左上角：主角與功能按鈕 -->
+        <div class="flex flex-col gap-2">
           <div class="flex items-center gap-2 sm:gap-3">
             <div class="relative flex-shrink-0">
               <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-full parchment-panel flex items-center justify-center overflow-hidden p-0.5">
@@ -35,7 +35,7 @@
               </div>
             </div>
 
-            <div class="parchment-panel px-3 py-1.5 sm:px-4 sm:py-2 min-w-[160px] sm:min-w-[225px]">
+            <div class="parchment-panel px-3 py-1.5 sm:px-4 sm:py-2 min-w-[140px] sm:min-w-[205px]">
               <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-[#4a3525] mb-1">
                 <span>艾莉亞</span>
                 <span id="player-hp-text" class="text-[#3e7b47]">100/100</span>
@@ -52,24 +52,22 @@
             </div>
           </div>
 
-          <!-- 裝備按鈕與當前裝備效果徽章 -->
           <div class="flex items-center gap-2 pointer-events-auto">
-            <button id="btn-open-equip" class="parchment-panel px-3 py-1 text-xs font-black text-[#4a3525] hover:bg-[#fff3cf] cursor-pointer flex items-center gap-1.5">
-              <span>🎒 裝備</span>
-              <span id="equip-atk-badge" class="text-[#c95e2c]">ATK +0</span>
+            <button id="btn-equip" class="parchment-panel px-3 py-1 text-xs font-bold text-[#4a3525] hover:bg-[#fff3cf] cursor-pointer">
+              🎒 裝備 (E)
             </button>
-            <button id="btn-showcase" class="parchment-panel px-3 py-1 text-xs font-black text-[#4a3525] hover:bg-[#e2f0d5] cursor-pointer flex items-center gap-1">
-              <span>✨ 招式展示</span>
+            <button id="btn-showcase" class="parchment-panel px-3 py-1 text-xs font-bold text-[#4a3525] hover:bg-[#fff3cf] cursor-pointer">
+              ✨ 招式展示
             </button>
-            <div id="equip-active-summary" class="parchment-panel px-2.5 py-1 text-[11px] font-bold text-[#5a402b] hidden sm:block">
-              武器：木法杖 ｜ 防具：泳裝
-            </div>
           </div>
         </div>
 
-        <!-- 右上角：狀態與敵人 -->
+        <!-- 右上角：暫停、狀態與敵人 -->
         <div class="flex flex-col items-end gap-2">
           <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-pause" class="parchment-panel px-3 py-1.5 text-xs sm:text-sm font-bold text-[#4a3525] hover:bg-[#fff3cf] cursor-pointer">
+              ⏸ 暫停
+            </button>
             <div class="parchment-panel px-3 py-1.5 flex items-center gap-3 text-xs sm:text-sm font-bold text-[#4a3525]">
               <span id="stage-zone-text" class="text-[#567d46]">區 1/3：林間道路</span>
               <span>|</span>
@@ -92,24 +90,24 @@
         </div>
       </div>
 
-      
-      <!-- 連段 / 招式展示提示 -->
-      <div id="combo-banner" class="hidden fixed left-1/2 top-24 sm:top-28 -translate-x-1/2 z-20 pointer-events-none">
-        <div class="parchment-panel px-5 py-1.5 border-[#c95e2c] bg-[#fff5d6]/95 text-center shadow-lg">
-          <div id="combo-title" class="text-lg sm:text-2xl font-black text-[#c95e2c] tracking-wider">1 HIT</div>
-          <div id="combo-subtitle" class="text-[11px] sm:text-xs font-bold text-[#5a402b]">橫掃斬擊</div>
-        </div>
-      </div>
-
       <div id="go-prompt" class="hidden self-end mr-4 my-auto pointer-events-none">
         <div class="go-arrow parchment-panel px-5 py-2 border-amber-700 bg-amber-100/95">
           <span class="text-2xl sm:text-3xl font-black text-[#c95e2c]">GO →</span>
         </div>
       </div>
 
+      <!-- 底部常駐招式說明表 -->
       <div class="hidden md:flex justify-center">
-        <div class="parchment-panel px-4 py-1 text-xs font-semibold text-[#5a402b] opacity-85">
-          移動：WASD / 方向鍵 ｜ 攻擊(三連擊)：J / Z ｜ 跳躍(飛踢)：K / X ｜ 魔法旋風：L / C ｜ 裝備：E
+        <div class="parchment-panel px-4 py-1.5 text-xs font-semibold text-[#5a402b] opacity-90 flex flex-wrap gap-x-4 gap-y-1 justify-center">
+          <span><strong>J / Z</strong> 三連擊：① 金弧斬 → ② 雙反手斬 → ③ 大地衝擊波</span>
+          <span>｜</span>
+          <span><strong>空中 + J / Z</strong> 飛踢</span>
+          <span>｜</span>
+          <span><strong>L / C</strong> 魔法旋風 (35 SP)</span>
+          <span>｜</span>
+          <span><strong>K / X</strong> 跳躍</span>
+          <span>｜</span>
+          <span><strong>E</strong> 裝備 / 暫停</span>
         </div>
       </div>
     </div>
@@ -134,46 +132,21 @@
       </div>
     </div>
 
-    <!-- 裝備面板 Modal -->
-    <div id="equip-modal" class="hidden fixed inset-0 z-40 items-center justify-center p-4 bg-[#2e2218]/50 backdrop-blur-[2px]">
-      <div class="parchment-panel max-w-lg w-full p-5 sm:p-6">
-        <div class="flex items-center justify-between border-b-2 border-[#d4be96] pb-3 mb-4">
-          <div>
-            <h3 class="text-lg sm:text-xl font-black text-[#4a3525]">🎒 冒險者裝備欄</h3>
-            <p class="text-xs text-[#75543a]">開啟裝備欄時遊戲會暫停，點擊裝備即可即時切換效果。</p>
-          </div>
-          <button id="btn-close-equip" class="w-8 h-8 rounded-full bg-[#e6d5b2] border-2 border-[#6b4c35] font-black text-[#4a3525] cursor-pointer hover:bg-[#ffe3a3]">✕</button>
-        </div>
-
-        <div id="equip-stats-bar" class="bg-[#efe5cb] rounded-xl px-4 py-2.5 mb-4 flex flex-wrap justify-between gap-2 text-xs font-bold text-[#4a3525]">
-          <span>攻擊加成：<strong id="stat-atk" class="text-[#c95e2c]">+0</strong></span>
-          <span>防禦減傷：<strong id="stat-def" class="text-[#3e7b47]">0%</strong></span>
-          <span>最大 HP：<strong id="stat-hp">100</strong></span>
-          <span>移動速度：<strong id="stat-spd">100%</strong></span>
-        </div>
-
-        <div id="equip-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[50vh] overflow-y-auto pr-1"></div>
-
-        <div class="mt-4 flex justify-end">
-          <button id="btn-done-equip" class="wood-btn px-6 py-2 rounded-full text-sm font-black cursor-pointer">回到冒險</button>
-        </div>
-      </div>
-    </div>
-
     <!-- 開始畫面 -->
     <div id="start-screen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-[#e8dcc0]/45 backdrop-blur-[2px]">
       <div class="parchment-panel max-w-md w-full p-6 sm:p-8 text-center flex flex-col items-center">
         <div class="text-xs font-bold tracking-widest text-[#5d824b] bg-[#e2f0d5] border border-[#6e9858] px-3 py-1 rounded-full mb-3">
-          2D 手繪水彩風格 × 8 格流暢動作 × 裝備系統
+          2D 手繪水彩風格 × 經典 2.5D 橫向動作
         </div>
         <h1 class="text-3xl sm:text-4xl font-black text-[#4a3525] mb-2 float-slow">森之冒險者</h1>
-        <p class="text-sm sm:text-base font-bold text-[#75543a] mb-4">手繪捲軸 Demo・第一關</p>
+        <p class="text-sm sm:text-base font-bold text-[#75543a] mb-4">手繪捲軸 Demo v8・裝備與華麗特效版</p>
         <p class="text-xs sm:text-sm text-[#5c422e] leading-relaxed mb-5">
-          踏上平坦森林道路！敵人會從四周隨機突襲，擊破木桶與寶箱收集藥水與強力裝備，在古老石拱門前擊敗「戰神女酋長」吧！
+          敵人會從四周隨機突襲！擊破木桶與寶箱收集藥水與強力裝備，在古老石拱門前擊敗「戰神女酋長」吧！
         </p>
 
         <p class="rotate-hint text-xs font-bold text-[#c95e2c] mb-3">手機轉成橫向，畫面會更大</p>
 
+        <!-- 載入進度條 -->
         <div id="loading-wrap" class="w-full mb-4">
           <div class="flex items-center justify-between text-[11px] font-bold text-[#6b4c35] mb-1">
             <span id="loading-status-text">正在準備手繪圖檔...</span>
@@ -189,7 +162,42 @@
         </button>
 
         <div class="text-[11px] text-[#6e5038] bg-[#efe5cb] rounded-xl px-3 py-2 w-full">
-          <strong>鍵盤：</strong>WASD/方向鍵移動・J/Z攻擊・K/X跳踢・L/C旋風・E裝備欄
+          <strong>鍵盤：</strong>WASD/方向鍵移動・J/Z三連擊・K/X跳踢・L/C旋風・E裝備/暫停
+        </div>
+      </div>
+    </div>
+
+    <!-- 裝備欄與暫停視窗 -->
+    <div id="equip-modal" class="hidden fixed inset-0 z-40 items-center justify-center p-4 bg-[#2e2218]/50 backdrop-blur-[2px]">
+      <div class="parchment-panel max-w-xl w-full p-5 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-center justify-between border-b-2 border-[#d4be96] pb-3 mb-4">
+          <div>
+            <h3 class="text-lg font-black text-[#4a3525]">🎒 裝備與角色狀態（已暫停）</h3>
+            <p class="text-xs text-[#75543a]">點擊已擁有的裝備即可立即切換，角色身上會有專屬光環特效！</p>
+          </div>
+          <button id="btn-close-equip" class="w-8 h-8 rounded-full bg-[#e6d5b2] border-2 border-[#6b4c35] font-black text-[#4a3525] cursor-pointer">✕</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+          <div>
+            <h4 class="text-xs font-black text-[#5d824b] mb-2">⚔️ 武器（改變攻擊力、距離與光弧顏色）</h4>
+            <div id="equip-weapon-list" class="flex flex-col gap-2"></div>
+          </div>
+          <div>
+            <h4 class="text-xs font-black text-[#5d824b] mb-2">🛡️ 防具（改變減傷、HP 上限與光環）</h4>
+            <div id="equip-armor-list" class="flex flex-col gap-2"></div>
+          </div>
+        </div>
+
+        <div class="bg-[#efe5cb] rounded-xl px-4 py-2.5 text-xs font-bold text-[#4a3525] flex flex-wrap justify-between gap-2 mb-4">
+          <span>攻擊力：<strong id="stat-atk">16</strong></span>
+          <span>暴擊率：<strong id="stat-crit">5%</strong></span>
+          <span>減傷：<strong id="stat-def">0%</strong></span>
+          <span>最大HP：<strong id="stat-hp">100</strong></span>
+        </div>
+
+        <div class="flex justify-end">
+          <button id="btn-resume-equip" class="wood-btn px-6 py-2 rounded-full text-xs font-black cursor-pointer">繼續冒險</button>
         </div>
       </div>
     </div>
@@ -208,7 +216,6 @@
     </div>
   </div>
 
-  <!-- 模組化載入 -->
   <script src="data.js"></script>
   <script src="game.js"></script>
 </body>
