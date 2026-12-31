@@ -87,6 +87,33 @@ const equipModal = document.getElementById('equip-modal');
 const equipListEl = document.getElementById('equip-list');
 const equipAtkBadge = document.getElementById('equip-atk-badge');
 const equipActiveSummary = document.getElementById('equip-active-summary');
+const comboBanner = document.getElementById('combo-banner');
+const comboTitleEl = document.getElementById('combo-title');
+const comboSubtitleEl = document.getElementById('combo-subtitle');
+
+let comboBannerTimer = 0;
+function showComboBanner(title, subtitle) {
+  if (!comboBanner) return;
+  comboTitleEl.textContent = title;
+  comboSubtitleEl.textContent = subtitle;
+  comboBanner.classList.remove('hidden');
+  comboBanner.classList.remove('combo-pop');
+  void comboBanner.offsetWidth;
+  comboBanner.classList.add('combo-pop');
+  comboBannerTimer = 1.1;
+}
+
+// 招式展示佇列：依序自動演練 J -> JJ -> JJJ -> K飛踢 -> L旋風
+let showcaseQueue = [];
+let showcaseTimer = 0;
+function startShowcase() {
+  if (gameState !== 'playing' || !player) return;
+  showcaseQueue = ['atk1', 'atk2', 'atk3', 'jumpkick', 'magic'];
+  showcaseTimer = 0.05;
+  showComboBanner('SHOWCASE', '招式展示開始！');
+}
+document.getElementById('btn-showcase').addEventListener('click', startShowcase);
+
 
 // 去背與閃白快取
 function removeOffWhiteBg(img) {
@@ -449,6 +476,51 @@ function update(dt) {
   if (shakeTimer > 0) shakeTimer -= dt;
   if (hitstopTimer > 0) { hitstopTimer -= dt; return; }
 
+  if (comboBannerTimer > 0) {
+    comboBannerTimer -= dt;
+    if (comboBannerTimer <= 0 && comboBanner) comboBanner.classList.add('hidden');
+  }
+
+  // 自動招式展示邏輯
+  if (showcaseQueue.length > 0 && player.state === 'idle' && player.y === 0) {
+    showcaseTimer -= dt;
+    if (showcaseTimer <= 0) {
+      const move = showcaseQueue.shift();
+      player.attackHitIds.clear();
+      if (move === 'atk1') {
+        player.state = 'attack'; player.comboStep = 1; player.stateTimer = 0.28; player.comboWindow = 0.6;
+        SoundFX.swing(); player.x += player.facing * 12;
+        showComboBanner('1 HIT', '輕擊・金弧橫掃斬');
+        showcaseTimer = 0.42;
+      } else if (move === 'atk2') {
+        player.state = 'attack'; player.comboStep = 2; player.stateTimer = 0.3; player.comboWindow = 0.6;
+        SoundFX.swing(); player.x += player.facing * 16;
+        showComboBanner('2 HIT', '二連擊・雙重反手斬');
+        showcaseTimer = 0.44;
+      } else if (move === 'atk3') {
+        player.state = 'attack'; player.comboStep = 3; player.stateTimer = 0.42; player.comboWindow = 0.5;
+        SoundFX.heavyHit(); player.x += player.facing * 20;
+        spawnDust(player.x + player.facing * 65, player.z, 10);
+        spawnSpark(player.x + player.facing * 75, player.z - 18, '#ffd54f', 14, 8);
+        shakePower = 7; shakeTimer = 0.16;
+        showComboBanner('FINISHER!', '終結技・大地衝擊波');
+        showcaseTimer = 0.65;
+      } else if (move === 'jumpkick') {
+        player.vy = -520; player.state = 'jumpkick'; SoundFX.jump();
+        spawnDust(player.x, player.z, 5);
+        showComboBanner('JUMP KICK!', '空中飛踢・貫穿衝擊');
+        showcaseTimer = 0.65;
+      } else if (move === 'magic') {
+        player.state = 'magic'; player.stateTimer = 0.55; SoundFX.magic();
+        spawnSpark(player.x, player.z - 70, '#7ae06c', 18, 7);
+        spawnSpark(player.x, player.z - 70, '#ffe066', 14, 6);
+        showComboBanner('SP TORNADO!', '魔法旋風・翡翠暴風');
+        showcaseTimer = 0.5;
+      }
+    }
+  }
+
+
   const st = getEquipStats();
   let mx = 0, mz = 0;
   if (keys['ArrowLeft'] || keys['KeyA']) mx -= 1;
@@ -488,17 +560,32 @@ function update(dt) {
     } else if (player.y === 0) player.state = 'idle';
 
     if (pMag && player.sp >= 35 && player.y === 0) {
-      player.sp -= 35; player.state = 'magic'; player.stateTimer = 0.45; player.attackHitIds.clear();
-      SoundFX.magic(); spawnSpark(player.x, player.z - 60, '#ffe066', 14, 7);
+      player.sp -= 35; player.state = 'magic'; player.stateTimer = 0.48; player.attackHitIds.clear();
+      SoundFX.magic(); spawnSpark(player.x, player.z - 60, '#7ae06c', 16, 7); spawnSpark(player.x, player.z - 60, '#ffe066', 12, 6);
+      showComboBanner('SP TORNADO!', '魔法旋風・翡翠暴風');
     } else if (pAtk && player.state !== 'jumpkick') {
       atkBuffer = 0;
-      if (player.y < -12) { player.state = 'jumpkick'; player.attackHitIds.clear(); SoundFX.swing(); }
-      else {
+      if (player.y < -12) {
+        player.state = 'jumpkick'; player.attackHitIds.clear(); SoundFX.swing();
+        showComboBanner('JUMP KICK!', '空中飛踢・貫穿衝擊');
+      } else {
         player.state = 'attack'; player.attackHitIds.clear();
         player.comboStep = player.comboWindow > 0 ? (player.comboStep % 3) + 1 : 1;
-        player.stateTimer = player.comboStep === 3 ? 0.32 : 0.24;
-        player.comboWindow = 0.52; SoundFX.swing();
-        player.x += player.facing * 10;
+        player.stateTimer = player.comboStep === 3 ? 0.36 : 0.24;
+        player.comboWindow = 0.56;
+        if (player.comboStep === 1) {
+          SoundFX.swing(); player.x += player.facing * 10;
+          showComboBanner('1 HIT', '輕擊・金弧橫掃斬');
+        } else if (player.comboStep === 2) {
+          SoundFX.swing(); player.x += player.facing * 14;
+          showComboBanner('2 HIT', '二連擊・雙重反手斬');
+        } else {
+          SoundFX.heavyHit(); player.x += player.facing * 18;
+          spawnDust(player.x + player.facing * 65, player.z, 9);
+          spawnSpark(player.x + player.facing * 72, player.z - 20, '#ffd54f', 12, 7);
+          shakePower = 6; shakeTimer = 0.14;
+          showComboBanner('FINISHER!', '終結技・大地衝擊波');
+        }
       }
     } else if (pJump && player.y === 0) {
       player.vy = -530; player.state = 'jump'; SoundFX.jump(); spawnDust(player.x, player.z, 4);
@@ -650,10 +737,16 @@ function drawPlayer() {
 
   if (player.state === 'magic') {
     ctx.save();
-    ctx.strokeStyle = st.weapon.glow || 'rgba(255, 224, 102, 0.85)'; ctx.lineWidth = 10;
-    ctx.beginPath(); ctx.ellipse(0, -75, 130 + Math.sin(time * 36) * 12, 42, 0, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = 'rgba(130, 214, 120, 0.78)'; ctx.lineWidth = 6;
-    ctx.beginPath(); ctx.ellipse(0, -75, 155, 50, 0, time * 14, time * 14 + Math.PI * 1.4); ctx.stroke();
+    // 翡翠綠 + 金黃色雙層龍捲風氣場
+    for (let ring = 0; ring < 3; ring++) {
+      const ry = -32 - ring * 44;
+      const rx = 95 + ring * 26 + Math.sin(time * 32 + ring) * 10;
+      ctx.strokeStyle = ring % 2 === 0 ? 'rgba(105, 224, 120, 0.82)' : (st.weapon.glow || 'rgba(255, 224, 102, 0.88)');
+      ctx.lineWidth = 10 - ring * 2;
+      ctx.beginPath();
+      ctx.ellipse(0, ry, rx, 26 + ring * 6, 0, time * (12 + ring * 4), time * (12 + ring * 4) + Math.PI * 1.45);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -673,11 +766,39 @@ function drawPlayer() {
     ctx.scale(sx, sy);
     drawSheetFrame(ASSETS.hero_actions, frame, 8, SPRITE_SIZES.player, 26);
 
-    if (player.state === 'attack' && player.stateTimer < 0.22 && player.stateTimer > 0.04) {
+    if (player.state === 'attack' && player.stateTimer < 0.3 && player.stateTimer > 0.03) {
       ctx.save();
-      ctx.strokeStyle = st.weapon.glow || (player.comboStep === 3 ? 'rgba(255, 213, 79, 0.92)' : 'rgba(255, 248, 196, 0.85)');
-      ctx.lineWidth = player.comboStep === 3 ? 13 : 9; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.arc(38, -92, (player.comboStep === 3 ? 95 : 78) + st.rangeBonus * 0.4, -1.25, 0.45); ctx.stroke();
+      ctx.lineCap = 'round';
+      const rBase = st.rangeBonus * 0.4;
+      if (player.comboStep === 1) {
+        // 第一段：金黃銳利單弧橫掃
+        ctx.strokeStyle = st.weapon.glow || 'rgba(255, 224, 102, 0.9)';
+        ctx.lineWidth = 9;
+        ctx.beginPath(); ctx.arc(40, -90, 82 + rBase, -1.1, 0.42); ctx.stroke();
+      } else if (player.comboStep === 2) {
+        // 第二段：亮白＋淡金雙重反手交錯光弧
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.lineWidth = 8;
+        ctx.beginPath(); ctx.arc(42, -96, 88 + rBase, -0.5, 1.05); ctx.stroke();
+        ctx.strokeStyle = st.weapon.glow || 'rgba(255, 213, 79, 0.85)';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(34, -84, 72 + rBase, -1.35, 0.25); ctx.stroke();
+      } else {
+        // 第三段終結技：扇形衝擊波＋地面能量環
+        ctx.strokeStyle = st.weapon.glow || 'rgba(255, 167, 38, 0.95)';
+        ctx.lineWidth = 14;
+        ctx.beginPath(); ctx.arc(46, -86, 104 + rBase, -1.35, 0.55); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 238, 88, 0.85)';
+        ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.ellipse(72, -10, 62 + (0.36 - player.stateTimer) * 140, 20, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      ctx.restore();
+    } else if (player.state === 'jumpkick') {
+      // 空中飛踢衝擊拖尾
+      ctx.save();
+      ctx.strokeStyle = st.weapon.glow || 'rgba(255, 224, 102, 0.9)';
+      ctx.lineWidth = 8; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(58, -62, 46, -0.9, 0.9); ctx.stroke();
       ctx.restore();
     }
     ctx.restore();

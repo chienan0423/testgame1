@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>森之冒險者：手繪捲軸 Demo (放大比例 + 裝備系統)</title>
+  <title>森之冒險者：手繪捲軸 Demo (v6 全招式特效 + 試招展示)</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,6 +58,9 @@
               <span>🎒 裝備</span>
               <span id="equip-atk-badge" class="text-[#c95e2c]">ATK +0</span>
             </button>
+            <button id="btn-showcase" class="parchment-panel px-3 py-1 text-xs font-black text-[#4a3525] hover:bg-[#e2f0d5] cursor-pointer flex items-center gap-1">
+              <span>✨ 招式展示</span>
+            </button>
             <div id="equip-active-summary" class="parchment-panel px-2.5 py-1 text-[11px] font-bold text-[#5a402b] hidden sm:block">
               武器：木法杖 ｜ 防具：泳裝
             </div>
@@ -86,6 +89,15 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
+
+      
+      <!-- 連段 / 招式展示提示 -->
+      <div id="combo-banner" class="hidden fixed left-1/2 top-24 sm:top-28 -translate-x-1/2 z-20 pointer-events-none">
+        <div class="parchment-panel px-5 py-1.5 border-[#c95e2c] bg-[#fff5d6]/95 text-center shadow-lg">
+          <div id="combo-title" class="text-lg sm:text-2xl font-black text-[#c95e2c] tracking-wider">1 HIT</div>
+          <div id="combo-subtitle" class="text-[11px] sm:text-xs font-bold text-[#5a402b]">橫掃斬擊</div>
         </div>
       </div>
 
