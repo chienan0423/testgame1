@@ -329,9 +329,9 @@ let remainingToSpawn = 0, nextSpawnTimer = 0;
 
 function createEnemy(type, x, z) {
   const id = nextEnemyId++;
-  if (type === 'goblin') return { id, type, name: '森林野性少女', x, z, y:0, vy:0, vx:0, facing:-1, hp:52, maxHp:52, state:'idle', stateTimer:0, attackCd:rand(0.8, 1.5), hitFlash:0, walkPhase:rand(0, 6), radius:38, height:SPRITE_SIZES.goblin, scoreVal:150, landSquash:0 };
-  if (type === 'bandit') return { id, type, name: '粗壯山賊少女', x, z, y:0, vy:0, vx:0, facing:-1, hp:90, maxHp:90, state:'idle', stateTimer:0, attackCd:rand(1.0, 1.7), hitFlash:0, walkPhase:rand(0, 6), radius:44, height:SPRITE_SIZES.bandit, scoreVal:280, landSquash:0 };
-  return { id, type:'boss', name: '戰神女酋長', x, z, y:0, vy:0, vx:0, facing:-1, hp:260, maxHp:260, state:'idle', stateTimer:0, attackCd:1.3, hitFlash:0, walkPhase:0, radius:60, height:SPRITE_SIZES.boss, scoreVal:1000, landSquash:0 };
+  if (type === 'goblin') return { id, type, name: '森林野性少女', x, z, y:0, vy:0, vx:0, facing:-1, hp:70, maxHp:70, state:'idle', stateTimer:0, attackCd:rand(0.8, 1.5), hitFlash:0, walkPhase:rand(0, 6), radius:38, height:SPRITE_SIZES.goblin, scoreVal:150, landSquash:0 };
+  if (type === 'bandit') return { id, type, name: '粗壯山賊少女', x, z, y:0, vy:0, vx:0, facing:-1, hp:125, maxHp:125, state:'idle', stateTimer:0, attackCd:rand(1.0, 1.7), hitFlash:0, walkPhase:rand(0, 6), radius:44, height:SPRITE_SIZES.bandit, scoreVal:280, landSquash:0 };
+  return { id, type:'boss', name: '戰神女酋長', x, z, y:0, vy:0, vx:0, facing:-1, hp:340, maxHp:340, state:'idle', stateTimer:0, attackCd:1.3, hitFlash:0, walkPhase:0, radius:60, height:SPRITE_SIZES.boss, scoreVal:1000, landSquash:0 };
 }
 
 function spawnRandomEnemy(zone, forceType = null) {
@@ -497,13 +497,15 @@ function update(dt) {
   if (player.state === 'hurt') { player.stateTimer -= dt; if (player.stateTimer <= 0) player.state = 'idle'; }
   else if (player.state === 'magic') {
     player.stateTimer -= dt;
-    if (player.stateTimer < 0.38 && player.stateTimer > 0.08) { performHit(175, 85, w.atk + 20, 320, -320, true); player.facing *= -1; performHit(165, 85, w.atk + 20, 320, -320, true); player.facing *= -1; }
+    if (player.stateTimer < 0.38 && player.stateTimer > 0.08) { const md = Math.round(w.atk * 1.8 + 10); performHit(175, 85, md, 320, -320, true); player.facing *= -1; performHit(165, 85, md, 320, -320, true); player.facing *= -1; }
     if (player.stateTimer <= 0) player.state = 'idle';
   } else if (player.state === 'attack') {
     player.stateTimer -= dt;
     if (player.stateTimer < 0.2 && player.stateTimer > 0.04) {
-      const bonus = player.comboStep === 3 ? 12 : (player.comboStep === 2 ? 4 : 0);
-      performHit(150, 58, w.atk + bonus, player.comboStep === 3 ? 300 : 120, player.comboStep === 3 ? -300 : 0, player.comboStep === 3);
+      const mult = player.comboStep === 3 ? 1.35 : (player.comboStep === 2 ? 0.85 : 0.65);
+      const bonus = player.comboStep === 3 ? 6 : 0;
+      const dmg = Math.round(w.atk * mult + bonus);
+      performHit(150, 58, dmg, player.comboStep === 3 ? 300 : 95, player.comboStep === 3 ? -280 : 0, player.comboStep === 3);
     }
     if (player.stateTimer <= 0) player.state = 'idle';
   } else {
@@ -539,7 +541,7 @@ function update(dt) {
 
   if (player.y < 0 || player.vy < 0) {
     player.y += player.vy * dt; player.vy += 1350 * dt;
-    if (player.state === 'jumpkick') performHit(140, 58, w.atk + 6, 260, -240, true);
+    if (player.state === 'jumpkick') performHit(140, 58, Math.round(w.atk * 1.15), 240, -220, true);
     if (player.y >= 0) {
       player.y = 0; player.vy = 0; player.landSquash = 1; spawnDust(player.x, player.z, 4);
       if (player.state === 'jump' || player.state === 'jumpkick') player.state = 'idle';
